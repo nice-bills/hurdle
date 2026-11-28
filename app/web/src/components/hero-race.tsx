@@ -52,6 +52,13 @@ export function HeroRace() {
     return pts.map((p) => ({ ts: p.ts, gap: p.depositorUsd - p.parUsd, miss: p.miss, vs: p.vsPar }));
   }, [d, K]);
   const N = race.length;
+  // never leave the race waiting silently: after 6 s without a settle history, say so and point to the vault
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (N > 1) return setSlow(false);
+    const t = setTimeout(() => setSlow(true), 6000);
+    return () => clearTimeout(t);
+  }, [N]);
 
   // paid per miss, for the pop label (shortfallPaid in USD from the settle events)
   const paidByTs = useMemo(() => {
@@ -152,22 +159,26 @@ export function HeroRace() {
       <div className="card relative overflow-hidden p-2 sm:p-3">
         <div className="flex flex-wrap items-start justify-between gap-3 px-3 pt-3 sm:px-4">
           <div>
-            <div className="text-[12.5px] text-ink-2">{v ? `${vaultName(v)} · last ${N - 1} hourly settles, live` : "Loading the race…"}</div>
+            <div className="text-[12.5px] text-ink-2">{v && N > 1 ? `${vaultName(v)} · last ${N - 1} hourly settles, live` : slow ? "The race is slow to load" : v ? `${vaultName(v)} · loading its hourly settles…` : "Loading the race…"}</div>
             <div className="mt-0.5 flex items-baseline gap-2">
               <span className={`num text-[34px] font-medium leading-none tracking-[-0.04em] sm:text-[44px] ${curGap >= 0 ? "" : "text-bad"}`}>
+                {N < 2 ? <span className="text-ink-3">– pts</span> : <>
                 <span className="sr-only">{fmtSignedPct(curGap).replace("%", " pts")}</span>
                 <span aria-hidden><NumberFlow value={+(curGap * 100).toFixed(2)} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }} suffix=" pts" className="flow flow-dim" /></span>
+                </>}
               </span>
               <span className="text-[13px] text-ink-2">you vs par</span>
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5 text-[12.5px]">
+            {N > 1 && <>
             <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-good-soft px-2.5 font-medium text-good">
               <NumberFlow value={cleared} /> cleared
             </span>
             <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-bad-soft px-2.5 font-medium text-bad">
               <NumberFlow value={knocked} /> paid by bond
             </span>
+            </>}
             {e && !v?.fired && (
               <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-bg-2 px-2.5 font-medium text-ink">
                 next hurdle {e.due ? "now" : <>in <Countdown sec={e.left} /></>}
@@ -226,7 +237,24 @@ export function HeroRace() {
               <circle cx={rx} cy={ry} r={narrow ? 6 : 7} fill="var(--surface)" stroke="var(--you)" strokeWidth={3} />
             </svg>
           )}
-          {(!w || N < 2) && <div className="skeleton absolute inset-3" aria-hidden />}
+          {w > 0 && N < 2 && (
+            // waiting for the settle history: the empty track and its hurdles, runner at the start, no skeleton
+            <svg width={w} height={H} role="img" aria-label={slow ? "Settle history is slow to load" : "Loading the settle history"} className="block">
+              <line x1={g.l} x2={w - g.l} y1={y0} y2={y0} stroke="var(--bar)" strokeWidth={2.5} strokeDasharray="4 4" />
+              <text x={g.l} y={y0 + 26} className="fill-ink-3 text-[11px]">{slow ? "settle history is slow right now: open the vault for live numbers" : "the track is par: a passive LP, computed by the pool"}</text>
+              {Array.from({ length: K }, (_, j) => {
+                const x = g.l + ((j + 1) / (K + 1)) * iw, hw = narrow ? 5 : 8;
+                return (
+                  <g key={j} stroke="var(--ink-3)" opacity={0.5}>
+                    <line x1={x - hw} x2={x - hw} y1={y0} y2={y0 - postH} strokeWidth={1.5} />
+                    <line x1={x + hw} x2={x + hw} y1={y0} y2={y0 - postH} strokeWidth={1.5} />
+                    <line x1={x - hw - 2} x2={x + hw + 2} y1={y0 - postH} y2={y0 - postH} strokeWidth={4} strokeLinecap="round" />
+                  </g>
+                );
+              })}
+              <circle className="ping-soft" cx={g.l + 4} cy={y0} r={narrow ? 6 : 7} fill="var(--surface)" stroke="var(--you)" strokeWidth={3} />
+            </svg>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-3 pb-3 sm:px-4">
