@@ -1,12 +1,13 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { HeroSwitch } from "@/components/hero-switch";
 import { HeroChart } from "@/components/hero-chart";
 import { HomeScreens } from "@/components/home-screens";
 import { IconArrow } from "@/components/icons";
 import { Annotate, HeroField, WordsIn } from "@/components/motion";
 
 export default function Home() {
-  return (
-    <div className="pb-8">
+  const classic = (
       <section className="relative isolate mx-auto max-w-[920px] pb-12 pt-10 text-center sm:pb-14 sm:pt-16">
         <HeroField />
         <p className="rise mb-5 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1 text-[12.5px] text-ink-2">
@@ -31,6 +32,13 @@ export default function Home() {
           </Link>
         </div>
       </section>
+  );
+  return (
+    <div className="pb-8">
+      <Suspense fallback={classic}>
+        <HeroSwitch classic={classic} />
+      </Suspense>
+      <div className="mt-10" />
 
       <HomeScreens />
 
