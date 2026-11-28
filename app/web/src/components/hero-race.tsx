@@ -66,8 +66,8 @@ export function HeroRace() {
   const lastTs = useRef<number | null>(null);
   useEffect(() => {
     if (N < 2) return;
-    const end = N - 1;
-    const tip = race[end].ts;
+    const end = N - 0.5; // land half a step past the last hurdle
+    const tip = race[N - 1].ts;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const from = lastTs.current == null ? 0 : Math.max(0, end - 1);
     if (lastTs.current === tip) return;
@@ -86,44 +86,52 @@ export function HeroRace() {
     return () => cancelAnimationFrame(raf.current);
   }, [N, race]);
 
-  const H = narrow ? 250 : 340;
-  const g = { l: narrow ? 14 : 24, r: narrow ? 62 : 120, t: 58, b: 36 };
-  const iw = Math.max(1, w - g.l - g.r), ih = H - g.t - g.b;
+  const H = narrow ? 230 : 300;
+  const g = { l: narrow ? 10 : 24, r: narrow ? 34 : 70, t: 24, b: 44 };
+  const iw = Math.max(1, w - g.l - g.r);
+  const y0 = H - g.b; // the track: par
+  const X = (q: number) => g.l + (N > 1 ? (q / N) * iw : 0); // room for the next hurdle at q = N
+  const postH = narrow ? 26 : 38;
+  const maxJump = H - g.b - g.t - 8;
   const gaps = race.map((r) => r.gap);
-  const lo = Math.min(0, ...gaps), hi = Math.max(0.0001, ...gaps);
-  const span = hi - lo || 0.001;
-  const yLo = lo - span * 0.25, yHi = hi + span * 0.35;
-  const X = (i: number) => g.l + (N > 1 ? (i / (N - 1)) * iw : 0);
-  const Y = (v: number) => g.t + ((yHi - v) / (yHi - yLo)) * ih;
-  const y0 = Y(0);
   const interp = (q: number) => {
     const i = Math.min(N - 1, Math.floor(q)), f = q - i;
     return i >= N - 1 ? gaps[N - 1] : gaps[i] + (gaps[i + 1] - gaps[i]) * f;
   };
-  const postH = narrow ? 16 : 22;
-  const jump = narrow ? 22 : 34;
+  // jump height over hurdle i comes from that hour's result: a beat clears the bar by its excess over par,
+  // a miss comes up short and takes the bar down
+  const beatMax = Math.max(1e-9, ...race.slice(1).map((r) => Math.max(0, r.vs)));
+  const jumpH = (i: number) => {
+    const r = race[i];
+    if (!r || i === 0) return 0;
+    if (r.miss) return postH * 0.55;
+    return Math.min(maxJump, postH * 1.25 + (maxJump - postH * 1.25) * Math.sqrt(Math.max(0, r.vs) / beatMax));
+  };
+  // runner height at progress q: an arc between the midpoints around hurdle round(q)
+  const height = (q: number) => {
+    const i = Math.round(q), dd = q - i;
+    if (i < 1 || i > N - 1) return 0;
+    return jumpH(i) * Math.max(0, 1 - 4 * dd * dd); // a parabola, like a real jump
+  };
+  const runEnd = N - 1 + 0.5; // after the last hurdle the runner lands half a step on
+  const rx = X(p), ry = y0 - height(p);
 
-  // runner: hops each hurdle (a cos arc peaking on the post); a miss is a stumble (low arc)
-  const near = Math.round(p);
-  const dd = p - near;
-  const missHere = near >= 1 && race[near]?.miss;
-  const lift = near >= 1 && near <= N - 1 && p < N - 1 + 1e-6 ? (missHere ? 0.35 : 1) * jump * Math.max(0, Math.cos(Math.PI * dd)) : 0;
-  const rx = X(p), ry = N > 1 ? Y(interp(p)) - (p >= N - 1 - 1e-3 ? 0 : lift) : y0;
-
-  const linePts: string[] = [];
-  for (let i = 0; i <= Math.floor(p) && i < N; i++) linePts.push(`${X(i).toFixed(1)},${Y(gaps[i]).toFixed(1)}`);
-  if (N > 1 && p % 1 > 0) linePts.push(`${X(p).toFixed(1)},${Y(interp(p)).toFixed(1)}`);
-  const area = linePts.length > 1 ? `M${X(0)},${y0} L${linePts.join(" L")} L${X(Math.min(p, N - 1))},${y0} Z` : "";
+  // trail: the runner's path so far, sampled
+  const trail: string[] = [];
+  if (N > 1) for (let q = 0.5; q <= p + 1e-6; q += 0.04) trail.push(`${X(q).toFixed(1)},${(y0 - height(q)).toFixed(1)}`);
+  if (N > 1 && p > 0.5) trail.push(`${rx.toFixed(1)},${ry.toFixed(1)}`);
+  void runEnd;
 
   const passed = Math.max(0, Math.floor(p + 0.02));
   const cleared = race.slice(1, passed + 1).filter((r) => !r.miss).length;
   const knocked = race.slice(1, passed + 1).filter((r) => r.miss).length;
   const e = v ? epochInfo(v, now) : null;
-  const done = p >= N - 1 - 1e-3;
+  const done = p >= N - 0.5 - 1e-3;
   const curGap = N > 1 ? interp(Math.min(p, N - 1)) : 0;
-  // the most recent knocked hurdle the runner has passed, for the "bond paid" pop
   const lastMiss = [...race.keys()].filter((i) => i >= 1 && i <= passed && race[i].miss).pop();
   const popAge = lastMiss != null ? p - lastMiss : 99;
+  const lastBeat = [...race.keys()].filter((i) => i >= 1 && i <= passed && !race[i].miss).pop();
+  const beatAge = lastBeat != null ? p - lastBeat : 99;
 
   return (
     <section aria-labelledby="race-title" className="relative">
@@ -156,47 +164,57 @@ export function HeroRace() {
             <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-bad-soft px-2.5 font-medium text-bad">
               <NumberFlow value={knocked} /> paid by bond
             </span>
+            {e && !v?.fired && (
+              <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-bg-2 px-2.5 font-medium text-ink">
+                next hurdle {e.due ? "now" : <>in <Countdown sec={e.left} /></>}
+              </span>
+            )}
           </div>
         </div>
 
         <div ref={wrap} className="relative w-full" style={{ height: H }}>
           {w > 0 && N > 1 && (
             <svg width={w} height={H} role="img" aria-label={`Race of ${v ? vaultName(v) : "the vault"} against par: ${cleared} hurdles cleared, ${knocked} paid by the bond`} className="block">
-              <defs>
-                <clipPath id="above"><rect x={0} y={0} width={w} height={y0} /></clipPath>
-                <clipPath id="below"><rect x={0} y={y0} width={w} height={H - y0} /></clipPath>
-              </defs>
               {/* track = par */}
-              <line x1={g.l} x2={w - g.r + 40} y1={y0} y2={y0} stroke="var(--bar)" strokeWidth={2} strokeDasharray="3 4" />
-              <text x={g.l} y={y0 + 22} className="fill-ink-3 text-[11px]">par · a passive LP, computed by the pool</text>
-              {/* the gap: above par good, below bad (flat tints) */}
-              {area && <path d={area} fill="var(--good-soft)" clipPath="url(#above)" />}
-              {area && <path d={area} fill="var(--bad-soft)" clipPath="url(#below)" />}
-              {linePts.length > 1 && <polyline points={linePts.join(" ")} fill="none" stroke="var(--you)" strokeWidth={narrow ? 2.25 : 2.75} strokeLinejoin="round" strokeLinecap="round" />}
+              <line x1={g.l} x2={w - g.l} y1={y0} y2={y0} stroke="var(--bar)" strokeWidth={2.5} strokeDasharray="4 4" />
+              <text x={g.l} y={y0 + 26} className="fill-ink-3 text-[11px]">the track is par: a passive LP, computed by the pool</text>
+              {/* the runner's path */}
+              {trail.length > 1 && <polyline points={trail.join(" ")} fill="none" stroke="var(--you)" strokeWidth={narrow ? 2 : 2.5} strokeLinejoin="round" strokeLinecap="round" opacity={0.9} />}
               {/* hurdles */}
               {race.map((r, i) => {
                 if (i === 0) return null;
                 const x = X(i);
                 const state = p >= i ? (r.miss ? "down" : "clear") : "up";
                 const col = state === "clear" ? "var(--good)" : state === "down" ? "var(--bad)" : "var(--ink-3)";
+                const hw = narrow ? 5 : 8;
                 return (
-                  <g key={r.ts} style={{ transformBox: "view-box", transformOrigin: `${x}px ${y0}px`, transform: state === "down" ? "rotate(62deg)" : "none", transition: "transform 420ms cubic-bezier(0.23, 1, 0.32, 1)" }}>
-                    <line x1={x} x2={x} y1={y0} y2={y0 - postH} stroke={col} strokeWidth={1.5} style={{ transition: "stroke 300ms ease" }} />
-                    <line x1={x - (narrow ? 4 : 6)} x2={x + (narrow ? 4 : 6)} y1={y0 - postH} y2={y0 - postH} stroke={col} strokeWidth={3} strokeLinecap="round" style={{ transition: "stroke 300ms ease" }} />
+                  <g key={r.ts} style={{ transformBox: "view-box", transformOrigin: `${x}px ${y0}px`, transform: state === "down" ? "rotate(68deg)" : "none", transition: "transform 460ms cubic-bezier(0.23, 1, 0.32, 1)" }}>
+                    <line x1={x - hw} x2={x - hw} y1={y0} y2={y0 - postH} stroke={col} strokeWidth={1.5} style={{ transition: "stroke 300ms ease" }} />
+                    <line x1={x + hw} x2={x + hw} y1={y0} y2={y0 - postH} stroke={col} strokeWidth={1.5} style={{ transition: "stroke 300ms ease" }} />
+                    <line x1={x - hw - 2} x2={x + hw + 2} y1={y0 - postH} y2={y0 - postH} stroke={col} strokeWidth={4} strokeLinecap="round" style={{ transition: "stroke 300ms ease" }} />
                   </g>
                 );
               })}
-              {/* next hurdle: ghost post with the countdown */}
-              {done && e && !v?.fired && (
-                <g>
-                  <line x1={X(N - 1) + (narrow ? 26 : 48)} x2={X(N - 1) + (narrow ? 26 : 48)} y1={y0} y2={y0 - postH} stroke="var(--ink-3)" strokeWidth={1.5} strokeDasharray="2 3" />
-                  <line x1={X(N - 1) + (narrow ? 20 : 41)} x2={X(N - 1) + (narrow ? 32 : 55)} y1={y0 - postH} y2={y0 - postH} stroke="var(--ink-3)" strokeWidth={3} strokeLinecap="round" strokeDasharray="2 3" />
-                </g>
+              {/* next hurdle: dashed, waiting for the next settle */}
+              {done && e && !v?.fired && (() => {
+                const x = X(N), hw = narrow ? 5 : 8;
+                return (
+                  <g className="ping-soft">
+                    <line x1={x - hw} x2={x - hw} y1={y0} y2={y0 - postH} stroke="var(--ink-3)" strokeWidth={1.5} strokeDasharray="3 3" />
+                    <line x1={x + hw} x2={x + hw} y1={y0} y2={y0 - postH} stroke="var(--ink-3)" strokeWidth={1.5} strokeDasharray="3 3" />
+                    <line x1={x - hw - 2} x2={x + hw + 2} y1={y0 - postH} y2={y0 - postH} stroke="var(--ink-3)" strokeWidth={4} strokeLinecap="round" strokeDasharray="3 4" />
+                  </g>
+                );
+              })()}
+              {/* pops: carry on a clean beat, bond paid on a miss */}
+              {lastMiss != null && popAge < 2 && (
+                <text x={X(lastMiss)} y={y0 - postH - 12 - Math.min(1, popAge) * 14} textAnchor="middle" className="text-[12.5px] font-semibold" style={{ fill: "var(--bad)", opacity: Math.max(0, 1 - Math.max(0, popAge - 1.1) / 0.9), paintOrder: "stroke", stroke: "var(--surface)", strokeWidth: 4 }}>
+                  bond paid{paidByTs.get(race[lastMiss].ts) != null ? ` ${fmtUsd(paidByTs.get(race[lastMiss].ts)!)}` : ""}
+                </text>
               )}
-              {/* bond paid pop */}
-              {lastMiss != null && popAge < 2.2 && (
-                <text x={X(lastMiss)} y={y0 - postH - 14 - Math.min(1, popAge) * 10} textAnchor="middle" className="text-[12px] font-semibold" style={{ fill: "var(--bad)", opacity: Math.max(0, 1 - Math.max(0, popAge - 1.2)), paintOrder: "stroke", stroke: "var(--surface)", strokeWidth: 4 }}>
-                  bond paid {paidByTs.get(race[lastMiss].ts) != null ? fmtUsd(paidByTs.get(race[lastMiss].ts)!) : ""}
+              {lastBeat != null && beatAge < 0.9 && !done && (
+                <text x={X(lastBeat)} y={y0 - jumpH(lastBeat) - 12 - beatAge * 10} textAnchor="middle" className="num text-[11.5px] font-semibold" style={{ fill: "var(--good)", opacity: Math.max(0, 1 - beatAge / 0.9), paintOrder: "stroke", stroke: "var(--surface)", strokeWidth: 4 }}>
+                  +{(race[lastBeat].vs * 1e4).toFixed(1)} bp
                 </text>
               )}
               {/* runner */}
@@ -205,12 +223,6 @@ export function HeroRace() {
             </svg>
           )}
           {(!w || N < 2) && <div className="skeleton absolute inset-3" aria-hidden />}
-          {done && e && !v?.fired && (
-            <div className="fade-in absolute right-3 top-2 text-right text-[12px] text-ink-2 sm:right-4">
-              next hurdle in
-              <div className="num text-[15px] font-medium text-ink">{e.due ? "now" : <Countdown sec={e.left} />}</div>
-            </div>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-3 pb-3 sm:px-4">

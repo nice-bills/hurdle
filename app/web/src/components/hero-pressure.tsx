@@ -86,7 +86,7 @@ export function HeroPressure() {
   const dark = mode === "dark";
   const calmC: RGB = dark ? [92, 214, 140] : [34, 150, 88];
   const stormC: RGB = dark ? [255, 128, 84] : [222, 88, 40];
-  const front = rgba(mix(calmC, stormC, Math.min(1, k)), dark ? 0.9 : 0.78);
+  const front = rgba(mix(calmC, stormC, Math.min(1, k)), dark ? 0.72 : 0.55);
   const back = dark ? "#0f1012" : "#f6f6f7";
 
   const live = m?.live ?? [];
@@ -104,7 +104,7 @@ export function HeroPressure() {
             colorBack={back}
             colorFront={front}
             shape="warp"
-            type="4x4"
+            type="8x8"
             size={narrowSize()}
             speed={reduce ? 0 : 0.25 + k * 1.6}
             scale={1.15 - Math.min(1, k) * 0.45}
@@ -166,5 +166,5 @@ export function HeroPressure() {
 
 function narrowSize() {
   if (typeof window === "undefined") return 3;
-  return innerWidth < 640 ? 2.5 : 3.5;
+  return innerWidth < 640 ? 2 : 3;
 }

@@ -207,6 +207,10 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 .ping { transform-box: fill-box; transform-origin: center; animation: ping 2.2s var(--ease-out) infinite; }
 @keyframes ping { 0% { transform: scale(1); opacity: 0.55; } 75%, 100% { transform: scale(3.2); opacity: 0; } }
 
+/* a waiting element breathes (opacity only) */
+.ping-soft { animation: breathe 1.8s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.35; } }
+
 /* meters fill from the left on first paint */
 .grow-x { transform-origin: left center; animation: growX 0.9s var(--ease-out) 0.15s backwards; }
 @keyframes growX { from { transform: scaleX(0); } }
