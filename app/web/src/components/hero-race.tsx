@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Hero direction A, "The Race": the featured vault's real settlements drawn as a hurdle race.
+ * Home hero, "The Race": the featured vault's real settlements drawn as a hurdle race.
  * Par is the track; every hourly settle is a hurdle. The runner (depositors vs par) hops each one:
  * a beat clears it (post lights green), a miss knocks it over (post falls, "bond paid" pops) and the
  * bond lifts the runner back to par. Then it waits at the next hurdle with a live countdown.
+ * It runs on top of the live pressure field (hero-pressure.tsx).
  * Data: /api/overview (pick the vault) + /api/vaults/<addr> (series of Settled events).
  */
 
@@ -18,6 +19,7 @@ import { useNow } from "./ui";
 import { Countdown } from "./motion";
 import { epochInfo, vaultName } from "./vault-list";
 import { IconArrow } from "./icons";
+import { PressureField } from "./hero-pressure";
 
 function featured(vs: VaultSummary[]) {
   const live = vs.filter((v) => !v.fired && v.cumulative);
@@ -134,13 +136,15 @@ export function HeroRace() {
   const beatAge = lastBeat != null ? p - lastBeat : 99;
 
   return (
-    <section aria-labelledby="race-title" className="relative">
-      <div className="mx-auto max-w-[880px] pb-6 pt-8 text-center sm:pt-12">
-        <p className="rise mb-4 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1 text-[12.5px] text-ink-2">
-          <span className="bar-hatch h-[2px] w-4" />
-          Uniswap v4 hook · live on Unichain Sepolia
+    <PressureField>
+      {(wx) => (
+      <div className="p-3 sm:p-8">
+      <div className="mx-auto mb-3 max-w-[820px] rounded-[26px] bg-surface/85 px-5 py-6 text-center backdrop-blur-md sm:mb-6 sm:px-10 sm:py-8">
+        <p className="rise mb-4 inline-flex items-center gap-2 rounded-full bg-bg-2 px-3 py-1 text-[12.5px] text-ink-2">
+          <span className={`h-2 w-2 rounded-full ${wx.tone === "you" ? "bg-you" : wx.tone === "ice" ? "bg-ice" : "bg-good"}`} />
+          Pool weather: {wx.label}{wx.live ? ` · ${wx.beat} of ${wx.live} beat par last hour` : ""}
         </p>
-        <h1 id="race-title" className="rise text-balance text-[clamp(2.1rem,5vw,3.4rem)] font-medium leading-[1.03] tracking-[-0.04em]">
+        <h1 id="race-title" className="rise text-balance text-[clamp(2rem,5vw,3.4rem)] font-medium leading-[1.03] tracking-[-0.04em]">
           Every hour, your curator jumps a hurdle. Miss it, and their bond pays you.
         </h1>
       </div>
@@ -239,6 +243,8 @@ export function HeroRace() {
           </div>
         </div>
       </div>
-    </section>
+      </div>
+      )}
+    </PressureField>
   );
 }

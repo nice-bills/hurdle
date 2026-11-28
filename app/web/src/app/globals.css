@@ -231,7 +231,6 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 .flow-dim::part(fraction), .flow-dim::part(suffix) { color: var(--ink-3); }
 
 /* hero dither field fades out toward the edges */
-.hero-field { -webkit-mask-image: radial-gradient(70% 80% at 50% 40%, #000 30%, transparent 100%); mask-image: radial-gradient(70% 80% at 50% 40%, #000 30%, transparent 100%); }
 .hero-field-canvas { animation: fieldIn 1.4s ease-out backwards; }
 @keyframes fieldIn { from { opacity: 0; } }
 
