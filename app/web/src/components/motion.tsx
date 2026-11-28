@@ -3,7 +3,7 @@
 /**
  * Motion kit (see design/mockups/v2/MOTION.md). Libraries from the webdev.teknium.io catalog:
  *  - NumberFlow  (@number-flow/react)        numbers roll digit by digit and count up on first view
- *  - Paper Shaders (@paper-design/shaders-react)  the hero's slow dither field
+ *  - Paper Shaders (@paper-design/shaders-react)  the hero's live pressure field (hero-pressure.tsx)
  *  - Rough Notation (rough-notation)         one hand-drawn underline / box, drawn once
  *  - Motion (motion)                          sliding nav indicators, tx step changes, replay callouts
  *  - AutoAnimate (@formkit/auto-animate)      new settle / keeper rows slide in (used at the list)
@@ -12,11 +12,9 @@
 
 import NumberFlow, { NumberFlowGroup } from "@number-flow/react";
 import { fmtDuration } from "@/lib/format";
-import { Dithering } from "@paper-design/shaders-react";
-import { MotionConfig, useReducedMotion, useSpring } from "motion/react";
+import { MotionConfig, useReducedMotion } from "motion/react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { annotate } from "rough-notation";
-import { useTheme } from "./providers";
 
 export function MotionRoot({ children }: { children: ReactNode }) {
   return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
@@ -68,56 +66,6 @@ export function Flow({ value, dim = false, countUp = true, className = "" }: { v
       />
       </span>
     </span>
-  );
-}
-
-/** Hero background: Paper Shaders' ordered dither, slow, theme-coloured, drifting a little toward the pointer. */
-export function HeroField() {
-  const { mode } = useTheme();
-  const reduce = useReducedMotion();
-  const [ref, seen] = useSeen<HTMLDivElement>("0px");
-  const [ok, setOk] = useState(false);
-  const ox = useSpring(0, { stiffness: 40, damping: 18 });
-  const oy = useSpring(0, { stiffness: 40, damping: 18 });
-  const [off, setOff] = useState({ x: 0, y: 0 });
-  useEffect(() => {
-    // WebGL only where it is cheap to keep running: skip on small touch screens (battery) and without WebGL.
-    const small = matchMedia("(max-width: 640px)").matches;
-    let gl = false;
-    try { gl = Boolean(document.createElement("canvas").getContext("webgl2")); } catch { gl = false; }
-    setOk(gl && !small);
-  }, []);
-  useEffect(() => {
-    if (reduce || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    const onMove = (e: PointerEvent) => {
-      ox.set((e.clientX / innerWidth - 0.5) * 0.08);
-      oy.set((e.clientY / innerHeight - 0.5) * 0.06);
-    };
-    const ux = ox.on("change", (x) => setOff((o) => ({ ...o, x })));
-    const uy = oy.on("change", (y) => setOff((o) => ({ ...o, y })));
-    addEventListener("pointermove", onMove, { passive: true });
-    return () => { removeEventListener("pointermove", onMove); ux(); uy(); };
-  }, [reduce, ox, oy]);
-  const front = mode === "dark" ? "rgba(92, 204, 133, 0.17)" : "rgba(47, 154, 92, 0.16)";
-  return (
-    <div ref={ref} aria-hidden className="hero-field pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-      {ok && seen && (
-        <Dithering
-          className="hero-field-canvas h-full w-full"
-          colorBack="#00000000"
-          colorFront={front}
-          shape="warp"
-          type="4x4"
-          size={2.5}
-          speed={reduce ? 0 : 0.22}
-          scale={1.4}
-          offsetX={off.x}
-          offsetY={off.y}
-          minPixelRatio={1}
-          maxPixelCount={1600 * 900}
-        />
-      )}
-    </div>
   );
 }
 
