@@ -1,7 +1,7 @@
 import { BaseError, ContractFunctionRevertedError, createWalletClient, decodeAbiParameters, decodeErrorResult, http, formatEther, type Abi, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { chain, lc, readSlot0, computePoolId, type Client } from "./chain.js";
-import { deployment, v7Vaults, env, erc20Abi, hookAbi, swapTestAbi, vaultAbi } from "./config.js";
+import { deployment, v7Vaults, env, erc20Abi, hookAbi, parHistoryAbi, swapTestAbi, vaultAbi } from "./config.js";
 import type { Db } from "./db.js";
 import { bus } from "./bus.js";
 import { state } from "./state.js";
@@ -146,7 +146,7 @@ export function makeSender(
 
 /** Current (v5) vaults: the deployment's three plus any the indexer found from the factory start block. */
 export async function listVaults(db: Db): Promise<string[]> {
-  const set = new Set<string>([lc(deployment.patientVault), lc(deployment.chaserVault), lc(deployment.recklessVault), ...v7Vaults()]);
+  const set = new Set<string>([lc(deployment.patientVault), lc(deployment.chaserVault), lc(deployment.recklessVault), ...v7Vaults(), ...(deployment.v7?.recklessVault ? [lc(deployment.v7.recklessVault)] : [])]);
   try {
     for (const r of (await db.query("SELECT address FROM vaults WHERE created_block >= $1", [deployment.factoryStartBlock])).rows) set.add(r.address as string);
   } catch (e) {
@@ -449,6 +449,27 @@ export function makeKeeper(db: Db, client: Client) {
     }
   }
 
+  /**
+   * ParHistory: one pokeMany transaction checkpoints every pool that is due (the v6 pool and the native pool).
+   * Skipped when nothing is due (the contract rate-limits per pool, so a settle right after a poke costs no gas).
+   * Never throws: a failed checkpoint must not stop settling.
+   */
+  async function pokeHistory() {
+    const ph = deployment.parHistory;
+    if (!ph) return;
+    try {
+      const keys = [key, ...(nativeKey ? [nativeKey] : [])];
+      const dues = await Promise.all(
+        keys.map((k) => withRetry(() => client.readContract({ address: ph, abi: parHistoryAbi, functionName: "due", args: [k] }) as Promise<boolean>, "par due", 3)),
+      );
+      const ready = keys.filter((_, i) => dues[i]);
+      if (!ready.length) return;
+      await send("poke_par_history", null, { address: ph, abi: parHistoryAbi, functionName: "pokeMany", args: [ready] }, `${ready.length} pool(s)`);
+    } catch (e) {
+      log("keeper", `par history poke error (continuing): ${errMsg(e)}`);
+    }
+  }
+
   async function tick() {
     const eth = await refreshBalance();
     if (eth !== null && eth < MIN_ETH) {
@@ -462,6 +483,7 @@ export function makeKeeper(db: Db, client: Client) {
       await nativeFlow(true);
     }
     await maintainVaults();
+    await pokeHistory();
     // park steps and settlements just moved spot: bring it back now, not ten minutes later
     if (await ensureMocks()) {
       await arbitrage();
@@ -476,6 +498,7 @@ export function makeKeeper(db: Db, client: Client) {
     const eth = await refreshBalance();
     if (eth !== null && eth < MIN_ETH) return;
     await maintainVaults();
+    await pokeHistory(); // a settle just landed: checkpoint par at the same time (rate-limited on chain)
     state.lastKeeperRunAt = Date.now();
   }
 

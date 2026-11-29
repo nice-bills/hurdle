@@ -2,6 +2,7 @@
  "broadcast": true,
  "chainId": 1301,
  "chaserVault": "0xaCd6a6228D29a099BA269B2b3d39745b24C3fD24",
+ "parHistory": "0x5Ca099eE3d5e80CF0371d1C504AbC23e7661bffb",
  "currency0": "0x2B9e6d4312673e34D8df5FA239Dfb4Da89C8324F",
  "currency1": "0xd256e8097Eda8785449Fc50BA2d15357b72b3bac",
  "deployer": "0xA9B480C2694aa3F16cd109FCD2C91aCbf3BC689F",

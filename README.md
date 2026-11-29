@@ -113,6 +113,40 @@ move (`test_hooklessPoolParIsWashable`). A snapshot has to be written from the p
 pool's whole history, so an existing pool cannot be retrofitted with a hook: the vault runs on a new pool whose hook is on
 the factory's allowlist (the v7 factory allows the v6 `HurdleHook`; a hook that inherits `HurdleOracle` can be added to a new factory).
 
+## ParHistory: par as a public oracle
+
+`src/ParHistory.sol` is a standalone contract (no change to the hook or the vaults) that records par, the passive
+full-range LP benchmark, so anyone can read its return over any window. A lending market can use it as a "what would
+a passive LP have earned" reference, an LP manager as a hurdle, an index as a component.
+
+- `poke(key)` / `pokeMany(keys)` are permissionless. Each writes a checkpoint (time, TWAP tick, block-open fee growth,
+  par index) into a ring of 1,008 per pool, at most one per 10 minutes per pool. One contract serves every pool: state is keyed by pool id.
+- Par is computed exactly as `HurdleVault.benchmark` does (fee credit capped by tier), from the hook's TWAP and its
+  block-open fee growth, so a same-block wash swap cannot move a checkpoint (`test_sameBlockWashIsNoOp`).
+- `parIndexAt(id, t)`: par index in WAD (1e18 at the pool's first checkpoint), linear between checkpoints, held flat after the newest, reverts before the oldest kept one.
+- `parReturn(id, from, to)`: par's return in bps (signed), the ratio of two interpolated indices; windows compose.
+- `parReturnExact(id, from, to)`: the vault's own formula between the checkpoints at or before `from` and `to`. For a vault epoch's start and end it equals the par the vault settles against (`test_matchesVaultParOverAnEpoch`).
+- `staleness(id)`, `latest(id)`, `checkpointAt(id, i)`, `length(id)`: check how fresh the data is before relying on it. A gap (nobody poked) is only interpolated, never invented.
+
+Unichain Sepolia (1301): **`0x5Ca099eE3d5e80CF0371d1C504AbC23e7661bffb`**
+([Blockscout, verified](https://unichain-sepolia.blockscout.com/address/0x5Ca099eE3d5e80CF0371d1C504AbC23e7661bffb?tab=contract)),
+tracking the v6 hook's two pools: the mWETH/mUSDC pool `0x1126ea98fd28aa188ac9e3a9438f9df5a83e1815760cd18d1a9f45c709bceebe`
+and the native ETH/mUSDC pool `0x0bb0c4d196734a7b06588992d9bca1b22739207c79e43dff6c20b3d571c41411`. The keeper pokes both in one `pokeMany` transaction.
+
+```bash
+PH=0x5Ca099eE3d5e80CF0371d1C504AbC23e7661bffb
+POOL=0x0bb0c4d196734a7b06588992d9bca1b22739207c79e43dff6c20b3d571c41411   # native ETH / mUSDC
+T0=1795994534   # the first checkpoint (a window may not start before the oldest kept one)
+NOW=$(date +%s)
+cast call $PH "parReturn(bytes32,uint256,uint256)(int256)" $POOL $T0 $NOW --rpc-url https://sepolia.unichain.org   # bps
+cast call $PH "parIndexAt(bytes32,uint256)(uint256)" $POOL $NOW --rpc-url https://sepolia.unichain.org            # WAD
+cast call $PH "staleness(bytes32)(uint256)" $POOL --rpc-url https://sepolia.unichain.org                         # seconds since the last poke
+```
+
+Read on 2026-11-29 (two checkpoints, 10 minutes apart): the native pool's par index was `1000001268233949542`
+(par +0.013 bp, so `parReturn` rounds to 0 bps) and the mWETH/mUSDC pool's `999950941657710408` (par -0.49 bp, `-1`).
+`parReturn` is in whole bps; read `parIndexAt` at both ends for more precision on short windows.
+
 ## Results on real swaps
 
 Every swap of two real weeks of mainnet ETH/USDC (Uniswap v3, 0.05%) replayed through the hook and two
@@ -207,6 +241,7 @@ The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for sc
 | `src/HurdleVaultFactory.sol` | creates vaults only on allowlisted oracle-hook pools; `isVault` registry; pins the vault code hash |
 | `src/HurdleVaultCode.sol` | publishes the vault creation code as two data contracts for the factory |
 | `src/HurdleOracle.sol` | the oracle as an inheritable base hook (any v4 hook can carry the benchmark); `src/examples/HurdleDynamicFeeHook.sol` is a dynamic-fee example |
+| `src/ParHistory.sol` | par as a public oracle: permissionless checkpoints of the passive-LP benchmark, `parReturn` / `parIndexAt` reads |
 | `test/` | unit tests, v2/v3/v4 feature tests, audit regression tests (`test/audit/`), stateful invariants (`test/invariant/`), benchmark harness vs real v4 accounting, real-swap replay |
 | `data/` | five weeks of real ETH/USDC swaps (Uniswap v3 mainnet) + Python reference (`par_check.py`) |
 | `demo/` | replay → JSON (`build_json.py`) and the chart UI (`ui/`) |
