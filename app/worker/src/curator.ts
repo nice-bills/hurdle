@@ -21,7 +21,7 @@ export const CURATOR_EXPECTED = new Set(["PriceDeviation", "TooManyRebalances", 
 const EDGE_FRACTION = 0.2; // re-center when spot is within 20% of the half-width of an edge
 const MAX_IDLE_BPS = 200;
 /** Idle-redeploy tolerances tried in order (bps of NAV). A rung is only used when it is clearly below the vault's current idle, so a rebalance can never leave it worse off. */
-const IDLE_LADDER = [200, 400, 800, 1600];
+const IDLE_LADDER = [200, 300, 400, 500, 600, 800, 1000, 1600];
 const IMPROVE_MARGIN_BPS = 25;
 const DEPOSIT_WINDOW = 300; // seconds at the start of an epoch; matches HurdleVault.DEPOSIT_WINDOW
 
