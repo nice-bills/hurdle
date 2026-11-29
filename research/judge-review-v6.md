@@ -16,7 +16,32 @@ Source reviewed: `src/HurdleHook.sol` (324 lines), `src/HurdleVault.sol` (824), 
 
 ## 1. Test coverage (measured)
 
-COVERAGE_PLACEHOLDER
+Command: `forge coverage --report summary --ir-minimum` (foundry, 2026-11-29). 124 tests: 122 passed, 1 skipped (`test_replay`, needs REPLAY_CSV), 1 failed under coverage only. `test_gasOverheadOfHookSwap` fails because instrumentation inflates gas (226,803 ≥ 220,999). It passes in plain `forge test`. With a failure, forge prints no table, so the numbers below come from a rerun with `--no-match-test test_gasOverheadOfHookSwap`.
+
+| File | Lines | Statements | Branches | Functions |
+|---|---|---|---|---|
+| src/HurdleHook.sol | **96.97%** (96/99) | 94.74% (126/133) | **83.33%** (15/18) | 100% (15/15) |
+| src/HurdleVault.sol | **98.66%** (369/374) | 96.73% (532/550) | **71.43%** (80/112) | 100% (47/47) |
+| src/HurdleVaultFactory.sol | **100%** (8/8) | 100% (7/7) | **100%** (1/1) | 100% (2/2) |
+| **src/ total** | **98.3%** (473/481) | 96.3% (665/690) | **73.3%** (96/131) | 100% (64/64) |
+| Whole repo (includes script/, test utils) | 82.52% | 83.26% | 64.05% | 91.13% |
+
+Uncovered branches (lcov; `--ir-minimum` source maps are approximate, so some constructor `require`s show as unhit although `test_constructorRejectsBadParams` hits them):
+- HurdleVault: 161–164, 192, 201, 213, 218, 257, 290–291, 337–339, 366, 382–383, 406, 439, 455, 460–461, 542, 551, 750, 763, 786, 790, 810, 815.
+- HurdleHook: 146, 186, 189.
+
+The ones a judge would care about:
+- **763**: `_swapToRatio` "bands do not overlap: re-range without swapping". This is a safety path with no test.
+- **542**: `_payShortfall` with no depositors (`t == x`).
+- **551**: the `paid > owed` clamp.
+- **460–461**: `_settle` on an empty vault or same block.
+- **786**: `unlockCallback` from a non-manager.
+- **337–339**: the `postBond` guards (non-curator, fired).
+- **Hook 186/189**: the `consult` reverts for cardinality 0 and for `secondsAgo > now`.
+
+Branch coverage of 71% on the vault is the number a strict judge quotes. Most misses are one-line revert guards (each is a 5-minute `expectRevert` test); 763 and 542 need real scenarios.
+
+Also: the gas test is fragile under instrumentation. Mark it `forge-config: default.isolate` or skip it under coverage, so `forge coverage` exits green and prints its table.
 
 ## 2. Scores in the judge's voice
 
@@ -126,4 +151,4 @@ Most judge-visible in a function-level read: L1, L2 (the `"NATIVE"` line is in t
 | 4 | 5-slide deck (problem, par formula, replay chart, live fire tx, limits with fixes) and a README trimmed to a 1-screen pitch with Limits moved to research/limits.md | 3 | +0.5 Presentation | 0.17 |
 | 5 | Native ETH support in the vault (L2) plus a native-pool fixture test, as new vaults on the v6 hook (no hook redeploy) | 4–6 | +0.5 Impact, +0.1 Execution (removes the `"NATIVE"` line the judge would quote) | ~0.1 |
 
-Ranked by points per hour: 2, 1, 4, 3, 5. Also cheap: U9 and U10 (pin the numbers, 15 minutes each), and run a slice of the replay by default (U6, 1 h), so the headline "never below par" is in `forge test`.
+Ranked by points per hour: 2, 1, 4, 3, 5. Runner-up: lift vault branch coverage from 71% to 90%+ (the expectRevert guards plus scenarios for lines 763 and 542) and make `forge coverage` exit green. About 2 h, +0.15 Execution. Also cheap: U9 and U10 (pin the numbers, 15 minutes each), and run a slice of the replay by default (U6, 1 h), so the headline "never below par" is in `forge test`.

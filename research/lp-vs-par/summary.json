@@ -218,6 +218,66 @@
    "median_duration_h": 7.013333333333334
   },
   {
+   "label": "non-JIT, two-sided deposit (both tokens at open)",
+   "n": 596,
+   "tvl_usd": 15839400.96056527,
+   "worse_than_par_n": 388,
+   "worse_than_par_pct": 65.1006711409396,
+   "worse_than_par_ci95": [
+    61.188222710727594,
+    68.81969938070453
+   ],
+   "worse_than_par_value_weighted_pct": 53.234559217135086,
+   "median_gap_vs_par_bp": -15.855495195212676,
+   "mean_gap_vs_par_bp": -90.0789724183231,
+   "value_weighted_mean_gap_vs_par_bp": -44.90001332863142,
+   "gap_vs_par_bp_pcts": {
+    "1": -730.4888253145259,
+    "5": -447.55064709443116,
+    "10": -313.97110605445187,
+    "25": -151.78485837649157,
+    "50": -15.855495195212676,
+    "75": 2.8828120973266267,
+    "90": 27.255580080494312,
+    "95": 65.37270011738079,
+    "99": 201.92005425271202
+   },
+   "worse_than_hodl_pct": 57.38255033557047,
+   "worse_than_hodl_value_weighted_pct": 40.309503204013396,
+   "median_gap_vs_hodl_bp": -4.424158375884478,
+   "median_duration_h": 19.956666666666667
+  },
+  {
+   "label": "non-JIT, one-sided deposit (range order)",
+   "n": 493,
+   "tvl_usd": 20332779.570158858,
+   "worse_than_par_n": 317,
+   "worse_than_par_pct": 64.3002028397566,
+   "worse_than_par_ci95": [
+    59.97523394725849,
+    68.40403220114776
+   ],
+   "worse_than_par_value_weighted_pct": 54.507714089832845,
+   "median_gap_vs_par_bp": -7.139043117165371,
+   "mean_gap_vs_par_bp": -18.796790685559678,
+   "value_weighted_mean_gap_vs_par_bp": 11.357900629043058,
+   "gap_vs_par_bp_pcts": {
+    "1": -524.2781780504201,
+    "5": -236.25005185530807,
+    "10": -147.89858077386523,
+    "25": -26.830006438949578,
+    "50": -7.139043117165371,
+    "75": 11.309167528814973,
+    "90": 69.92717526753698,
+    "95": 169.41946164638858,
+    "99": 413.29461787398907
+   },
+   "worse_than_hodl_pct": 19.26977687626775,
+   "worse_than_hodl_value_weighted_pct": 27.754239271476656,
+   "median_gap_vs_hodl_bp": 0.0,
+   "median_duration_h": 2.1933333333333334
+  },
+  {
    "label": "non-JIT, earned any fee (was ever in range)",
    "n": 891,
    "tvl_usd": 31054100.684765942,
