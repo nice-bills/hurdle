@@ -7,7 +7,7 @@ import { fmtNum, fmtSignedPct, fmtUsd } from "@/lib/format";
 import { markPrice, useUnit } from "@/lib/unit";
 import type { VaultSummary } from "@/lib/types";
 import { Chip, Num, SourceBadge, StatusPill, useSlow } from "./ui";
-import { VaultList, VaultListSkeleton, fmtPts, vaultName, vsPar } from "./vault-list";
+import { VaultList, fmtPts, vaultName, vsPar } from "./vault-list";
 import { IconAlert, IconArrow, IconCheck, IconSnow } from "./icons";
 
 /** A phone-shaped column on desktop; on a phone it is just the page. */
@@ -118,7 +118,19 @@ function VaultsScreen() {
           The vault list is slow to load right now. <span className="font-medium text-ink">Open all vaults</span>
         </Link>
       ) : (
-        <VaultListSkeleton rows={3} compact />
+        // drawn at once (no skeleton): three empty vault cards, filled when the overview answers
+        <ul className="grid gap-2.5" aria-label="Loading vaults">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="card p-4">
+              <div className="flex items-center gap-3">
+                <span aria-hidden className="h-9 w-9 rounded-full bg-bg-2" />
+                <span className="text-[14px] text-ink-3">Curator vault</span>
+              </div>
+              <div className="num mt-4 text-[22px] font-medium text-ink-3">– pts</div>
+              <div aria-hidden className="mt-4 h-1 w-full rounded-full bg-bg-2" />
+            </li>
+          ))}
+        </ul>
       )}
     </Screen>
   );

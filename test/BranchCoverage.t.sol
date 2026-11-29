@@ -310,6 +310,54 @@ contract BranchCoverageTest is VaultFixture {
     }
 
     // ---------------------------------------------------------------------
+    // One-sided vaults: the zero-amount transfer paths
+    // ---------------------------------------------------------------------
+
+    /// A vault that holds only one token pulls and pays only that token (no zero-value transfers).
+    function test_oneSidedVaultSkipsZeroTransfers() public {
+        // token1 only
+        HurdleVault v = _bareVault(1e18);
+        vm.prank(CURATOR);
+        v.firstDeposit(0, 10e18, ALICE);
+        uint256 before0 = _t0().balanceOf(ALICE);
+        vm.prank(ALICE);
+        (uint256 a0, uint256 a1) = v.withdraw(1e18);
+        assertEq(a0, 0);
+        assertGt(a1, 0);
+        assertEq(_t0().balanceOf(ALICE), before0);
+
+        // token0 only (a fresh bond-backed vault)
+        HurdleVault w = _bareVault(1e18);
+        vm.prank(CURATOR);
+        w.firstDeposit(10e18, 0, ALICE);
+        vm.prank(ALICE);
+        (a0, a1) = w.withdraw(1e18);
+        assertGt(a0, 0);
+        assertEq(a1, 0);
+    }
+
+    /// reclaimBond with no bond tokens left (the fire-time payouts used them all) still unlocks the bond shares.
+    function test_reclaimBondWithEmptyBond() public {
+        int24 tick = _failUntilFired(BOND);
+        assertEq(vault.bond(), 0, "bond tokens should be spent");
+        _moveTo(tick);
+        bool done;
+        for (uint256 i; i < 10 && !done; ++i) {
+            vm.roll(block.number + 1);
+            vm.warp(block.timestamp + 600);
+            try vault.rebalance(0, 0) {} catch {}
+            vm.prank(CURATOR);
+            try vault.reclaimBond() {
+                done = true;
+            } catch (bytes memory err) {
+                assertEq(bytes4(err), HurdleVault.NotParked.selector);
+            }
+        }
+        assertTrue(done, "reclaim never succeeded");
+        assertEq(vault.bondShares(), 0);
+    }
+
+    // ---------------------------------------------------------------------
     // HurdleHook.consult input guards
     // ---------------------------------------------------------------------
 
