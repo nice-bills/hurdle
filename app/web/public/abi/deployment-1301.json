@@ -2,6 +2,7 @@
   "broadcast": true,
   "chainId": 1301,
   "chaserVault": "0xaCd6a6228D29a099BA269B2b3d39745b24C3fD24",
+  "parHistory": "0x5Ca099eE3d5e80CF0371d1C504AbC23e7661bffb",
   "currency0": "0x2B9e6d4312673e34D8df5FA239Dfb4Da89C8324F",
   "currency1": "0xd256e8097Eda8785449Fc50BA2d15357b72b3bac",
   "deployer": "0xA9B480C2694aa3F16cd109FCD2C91aCbf3BC689F",
@@ -55,6 +56,8 @@
     "erc20PatientVault": "0x7854b8dEf4707c7969ABB2070D8E42418d43171f",
     "erc20ChaserVault": "0x7e8e237f230Eee3AC762A8EbeD1B98B497eF3db9",
     "nativePatientVault": "0xDAcde96d06576F46aaD0a4d120Ddf659A92bd0eF",
-    "nativeChaserVault": "0x1a8aF87967abdB94137Da74030702e6b9Ef8aD29"
+    "nativeChaserVault": "0x1a8aF87967abdB94137Da74030702e6b9Ef8aD29",
+    "recklessVault": "0xAB735ac15dC3A6b0bDeb852005AfD8eEB95A1D32",
+    "recklessPoolId": "0x4633c6763f491be088a6b0be1f5db5903dcd18bf067af03cb377ea3acbbad313"
   }
 }

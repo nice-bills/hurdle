@@ -41,6 +41,7 @@ const LABELS: Record<string, string> = {
         [lc(deployment.v7.erc20ChaserVault)]: "Chaser (ERC20, v7)",
         [lc(deployment.v7.nativePatientVault)]: "Patient (native ETH, v7)",
         [lc(deployment.v7.nativeChaserVault)]: "Chaser (native ETH, v7)",
+        ...(deployment.v7.recklessVault ? { [lc(deployment.v7.recklessVault)]: "Reckless (native ETH, v7)" } : {}),
       }
     : {}),
   ...(deployment.legacy
