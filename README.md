@@ -1,15 +1,28 @@
 # Hurdle
 
-**Portable alpha for curated liquidity.** A Uniswap v4 hook and vault where an LP curator guarantees
-depositors at least the return of a passive full-range LP ("par"), pays any shortfall from a posted
-bond, and keeps a carry on returns above it. The pool computes par itself, so there is no oracle and
-no self-reported performance. A curator whose bond runs out is fired and the vault parks passive.
+[![test](https://github.com/nice-bills/hurdle/actions/workflows/test.yml/badge.svg)](https://github.com/nice-bills/hurdle/actions/workflows/test.yml)
 
-UHI11 Hookathon, theme: Active Management and Curated Liquidity. Pitch and design log: [IDEA.md](IDEA.md).
+**Across three 30-day windows (ETH −27%, +30%, flat), 66% of active LP capital on Uniswap v3 ETH/USDC ended worse than a passive full-range position (2,151 positions).** By count it is 60% (63–65% in the two trending months, 41% in the flat one). Evidence, method and caveats: [research/lp-vs-par.md](research/lp-vs-par.md).
 
-**App (testnet dApp):** https://hurdle-app.onrender.com — connect a wallet on Unichain Sepolia, mint test tokens, deposit, settle, run a curator vault, swap; developer docs at [/integrate](https://hurdle-app.onrender.com/integrate). Indexer + 24/7 keeper (plus an optional curator bot that re-centers the demo vaults' ranges when `CURATOR_PRIVATE_KEY` is set): [health](https://hurdle-worker.onrender.com/healthz).
+## Why
 
-**Static replay demo:** https://nice-bills.github.io/hurdle/ (real-swap replays: [range week](https://nice-bills.github.io/hurdle/?s=range-week#play), [ETH −14% week](https://nice-bills.github.io/hurdle/?s=down-week#play); the Live panel reads the Sepolia vaults).
+Concentrated liquidity pays only if the LP picks the range and the moment. Most LPs who tried lost to doing nothing, and curated vaults ask depositors to trust the curator's own track record. There is no onchain number that says "you would have done at least this well by just holding the pool".
+
+## What
+
+**Portable alpha for curated liquidity.** A Uniswap v4 hook and vault where an LP curator guarantees depositors at least the return of a passive full-range LP ("par"), pays any shortfall from a posted bond, and keeps a 20% carry on returns above it. The pool computes par itself (a closed form over `sqrtPrice` and `feeGrowthGlobal`), so there is no oracle and no self-reported performance. A curator whose bond runs out is fired and the vault parks passive.
+
+## Proof
+
+- **Real swaps, two weeks** (Oct 31 and Nov 7, ETH/USDC 0.05%): depositors were never below par at any of 166 hourly settlements (details in [Results on real swaps](#results-on-real-swaps)). The default `forge test` suite also pins the claims (hookless pools are washable, donations blocked, fail-safe, sandwiches).
+- **On-chain par matches an exact offchain computation** to within 0.001 bp at every settlement.
+- **The curator's side is costly and says so:** a 5% bond earned about +2 to +10% of itself per week in four calm weeks and lost about 93% in a −14% week ([curator economics](#what-a-curator-earns-on-its-bond)).
+
+## Try it
+
+- **App (Unichain Sepolia testnet dApp):** https://hurdle-app.onrender.com (connect a wallet, mint test tokens, deposit, settle, run a vault, swap; developer docs at [/integrate](https://hurdle-app.onrender.com/integrate)). Indexer and 24/7 keeper: [health](https://hurdle-worker.onrender.com/healthz).
+- **Static replay demo:** https://nice-bills.github.io/hurdle/ ([range week](https://nice-bills.github.io/hurdle/?s=range-week#play), [ETH −14% week](https://nice-bills.github.io/hurdle/?s=down-week#play)).
+- **Hackathon:** UHI11, theme Active Management and Curated Liquidity. Pitch and design log: [IDEA.md](IDEA.md).
 
 ## How it works
 
@@ -99,6 +112,21 @@ repays depositors' deficit only), the bond paid and fire day unchanged. On-chain
 matches an independent offchain computation within 0.001 bp at every settlement (e2e gate: 0.01 bp)
 (`data/par_check.py --twap`); the fee cap never binds on these two weeks. "Bond paid" is gross: misses are paid per epoch
 and later excess refills the bond before any carry.
+
+## What a curator earns on its bond
+
+Same replays, in fractions of starting capital. The curator posts a 5% bond; "net" is carry plus the change in the bond (shortfalls spend it, later excess refills it); the last column is net divided by the bond at risk, for one week. Five weeks and ten vault-weeks, method and every row in [research/curator-economics.md](research/curator-economics.md).
+
+| Replay | Vault | Carry | Bond change | Net | Net / bond (week) | Carry / bond, annualised |
+|---|---|---|---|---|---|---|
+| Range (Oct 31, ETH −0.3%) | Patient | +0.41% | +0.05% | +0.46% | +9% | +426% |
+| | Chaser | +0.69% | −2.50% | −1.81% | −36% | +723% |
+| ETH −14% (Nov 7) | Patient | +0.06% | −4.72% | −4.67% | −93% (fired) | +59% |
+| | Chaser (1.06% top-up) | +0.22% | −2.87% | −2.65% | −44% | +192% |
+| Three other weeks (Oct 10, 17, 24) | Patient | +0.20 to +0.47% | −0.09 to 0% | +0.12 to +0.48% | +2 to +10% | +211 to +495% |
+| | Chaser | +0.10 to +0.80% | −4.97 to −0.48% | −4.31 to +0.31% | −86 to +6% | +101 to +834% |
+
+Carry alone looks large because it is small money on a small base; the net column is the honest one. A patient curator nets a positive return in four of five weeks and loses most of its bond in the crash week, so it breaks even only if such weeks are rarer than about 1 in 17. A tight chaser loses bond in four of five weeks. The bond is the price of the guarantee, not free.
 
 ## Unichain Sepolia (1301)
 
