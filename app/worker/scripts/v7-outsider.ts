@@ -173,8 +173,15 @@ async function doTransfer(v: (typeof VAULTS)[number]) {
 async function doWithdraw(v: (typeof VAULTS)[number]) {
   const s = vs(v.addr);
   if (!s.transferred || (s.withdrawn && s.withdrawn2)) return;
-  const epoch = Number(await read<bigint>(v.addr, vaultAbi, "epochStart"));
-  if (epoch <= (s.epochAtDeposit ?? 0)) return;
+  let epoch = Number(await read<bigint>(v.addr, vaultAbi, "epochStart"));
+  if (epoch <= (s.epochAtDeposit ?? 0)) {
+    // the epoch is over and the keeper has not settled it: do it ourselves
+    const secs = Number(await read<number>(v.addr, vaultAbi, "epochSeconds"));
+    if ((await chainTime()) < epoch + secs + KEEPER_GRACE) return;
+    await send(cur, `settle ${v.name} (script fallback)`, { address: v.addr, abi: vaultAbi, functionName: "settle" }, v.addr);
+    epoch = Number(await read<bigint>(v.addr, vaultAbi, "epochStart"));
+    if (epoch <= (s.epochAtDeposit ?? 0)) return;
+  }
   for (const [who, flag, label] of [
     [out, "withdrawn", "outsider"],
     [out2, "withdrawn2", "second address"],
@@ -227,7 +234,7 @@ while (!done() && Date.now() < deadline) {
   if (done()) break;
   if (process.env.REHEARSE === "1") {
     // nothing real to wait for: jump to just after the next epoch end
-    const next = Math.min(...(await Promise.all(VAULTS.map(async (v) => Number(await read<bigint>(v.addr, vaultAbi, "epochStart")) + 3600 + 1))));
+    const next = Math.min(...(await Promise.all(VAULTS.map(async (v) => Number(await read<bigint>(v.addr, vaultAbi, "epochStart")) + 3600 + KEEPER_GRACE + 1))));
     await waitUntil(next, "next epoch");
   } else await sleep(5_000);
 }

@@ -136,13 +136,16 @@ and the native ETH/mUSDC pool `0x0bb0c4d196734a7b06588992d9bca1b22739207c79e43df
 ```bash
 PH=0x5Ca099eE3d5e80CF0371d1C504AbC23e7661bffb
 POOL=0x0bb0c4d196734a7b06588992d9bca1b22739207c79e43dff6c20b3d571c41411   # native ETH / mUSDC
+T0=1795994534   # the first checkpoint (a window may not start before the oldest kept one)
 NOW=$(date +%s)
-# par's return over the last hour, in bps
-cast call $PH "parReturn(bytes32,uint256,uint256)(int256)" $POOL $((NOW-3600)) $NOW --rpc-url https://sepolia.unichain.org
-cast call $PH "staleness(bytes32)(uint256)" $POOL --rpc-url https://sepolia.unichain.org
+cast call $PH "parReturn(bytes32,uint256,uint256)(int256)" $POOL $T0 $NOW --rpc-url https://sepolia.unichain.org   # bps
+cast call $PH "parIndexAt(bytes32,uint256)(uint256)" $POOL $NOW --rpc-url https://sepolia.unichain.org            # WAD
+cast call $PH "staleness(bytes32)(uint256)" $POOL --rpc-url https://sepolia.unichain.org                         # seconds since the last poke
 ```
 
-LIVE_READ_PLACEHOLDER
+Read on 2026-11-29 (two checkpoints, 10 minutes apart): the native pool's par index was `1000001268233949542`
+(par +0.013 bp, so `parReturn` rounds to 0 bps) and the mWETH/mUSDC pool's `999950941657710408` (par -0.49 bp, `-1`).
+`parReturn` is in whole bps; read `parIndexAt` at both ends for more precision on short windows.
 
 ## Results on real swaps
 

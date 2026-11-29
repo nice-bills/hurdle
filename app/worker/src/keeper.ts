@@ -146,7 +146,7 @@ export function makeSender(
 
 /** Current (v5) vaults: the deployment's three plus any the indexer found from the factory start block. */
 export async function listVaults(db: Db): Promise<string[]> {
-  const set = new Set<string>([lc(deployment.patientVault), lc(deployment.chaserVault), lc(deployment.recklessVault), ...v7Vaults()]);
+  const set = new Set<string>([lc(deployment.patientVault), lc(deployment.chaserVault), lc(deployment.recklessVault), ...v7Vaults(), ...(deployment.v7?.recklessVault ? [lc(deployment.v7.recklessVault)] : [])]);
   try {
     for (const r of (await db.query("SELECT address FROM vaults WHERE created_block >= $1", [deployment.factoryStartBlock])).rows) set.add(r.address as string);
   } catch (e) {

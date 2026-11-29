@@ -101,6 +101,18 @@ export async function waitUntil(ts: number, why: string) {
   }
 }
 
+/** Block timestamp; the load-balanced public RPC can lag a block behind a fresh receipt, so retry and fall back to the local clock. */
+export async function blockTs(n: bigint): Promise<number> {
+  for (let i = 0; i < 6; i++) {
+    try {
+      return Number((await pub.getBlock({ blockNumber: n })).timestamp);
+    } catch {
+      await sleep(1_000);
+    }
+  }
+  return Math.floor(Date.now() / 1000);
+}
+
 export interface TxRec {
   label: string;
   vault?: string;
@@ -137,11 +149,12 @@ export async function send(
       } catch {
         gas = undefined;
       }
-      const hash = await w.client.writeContract((gas ? { ...(request as object), gas } : request) as never);
+      const gp = await pub.getGasPrice();
+      const hash = await w.client.writeContract({ ...(request as object), ...(gas ? { gas } : {}), maxFeePerGas: gp * 3n, maxPriorityFeePerGas: gp } as never);
       const rc = await pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
-      const blk = await pub.getBlock({ blockNumber: rc.blockNumber });
+      const ts = await blockTs(rc.blockNumber);
       const ok = rc.status === "success";
-      const rec: TxRec = { label, vault, from: w.acct.address, hash, block: Number(rc.blockNumber), ts: Number(blk.timestamp), ok };
+      const rec: TxRec = { label, vault, from: w.acct.address, hash, block: Number(rc.blockNumber), ts, ok };
       appendFileSync(TXLOG, JSON.stringify(rec) + "\n");
       log(`${ok ? "ok " : "REVERTED "}${label} ${hash}`);
       return { ok, hash };
@@ -156,10 +169,11 @@ export async function send(
 
 /** Plain ETH transfer, recorded like any other tx. */
 export async function sendEth(w: W, label: string, to: Address, value: bigint) {
-  const hash = await w.client.sendTransaction({ to, value } as never);
+  const gp = await pub.getGasPrice();
+  const hash = await w.client.sendTransaction({ to, value, maxFeePerGas: gp * 3n, maxPriorityFeePerGas: gp } as never);
   const rc = await pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
-  const blk = await pub.getBlock({ blockNumber: rc.blockNumber });
-  appendFileSync(TXLOG, JSON.stringify({ label, from: w.acct.address, hash, block: Number(rc.blockNumber), ts: Number(blk.timestamp), ok: rc.status === "success" } satisfies TxRec) + "\n");
+  const ts = await blockTs(rc.blockNumber);
+  appendFileSync(TXLOG, JSON.stringify({ label, from: w.acct.address, hash, block: Number(rc.blockNumber), ts, ok: rc.status === "success" } satisfies TxRec) + "\n");
   log(`ok ${label} ${hash}`);
   return hash;
 }
