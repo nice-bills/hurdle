@@ -5,8 +5,9 @@ import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {HurdleVault} from "./HurdleVault.sol";
 
-/// Deploys HurdleVaults only on pools whose hook is the canonical HurdleHook, so the vault's oracle
-/// (the pool's hook) is pinned onchain: a depositor checks `isVault(vault)` instead of the hook by hand.
+/// Deploys HurdleVaults only on pools whose hook is on the factory's allowlist of oracle hooks (HurdleHook, or any
+/// hook that inherits HurdleOracle), so the vault's oracle (the pool's hook) is pinned onchain: a depositor checks
+/// `isVault(vault)` instead of the hook by hand. The allowlist is fixed in the constructor (no owner, no setter).
 ///
 /// The vault's creation code lives in two separate data contracts (`vaultCode0/1`, deployed once with
 /// `HurdleVaultCode.deploy()`, immutable here) instead of being embedded in this factory: the vault with native-ETH
@@ -14,7 +15,9 @@ import {HurdleVault} from "./HurdleVault.sol";
 /// `vaultCode0.code ++ vaultCode1.code` with the published vault creation bytecode.
 contract HurdleVaultFactory {
     IPoolManager public immutable manager;
+    /// The first allowlisted hook (the canonical HurdleHook), kept for integrators that read a single hook.
     address public immutable hook;
+    mapping(address => bool) public isOracleHook;
     /// The vault's creation code, in two data contracts (it exceeds one contract's 24,576 bytes): code0 ++ code1.
     address public immutable vaultCode0;
     address public immutable vaultCode1;
@@ -25,9 +28,11 @@ contract HurdleVaultFactory {
     error WrongHook();
     error CreateFailed();
 
-    constructor(IPoolManager _manager, address _hook, address _vaultCode0, address _vaultCode1) {
+    constructor(IPoolManager _manager, address[] memory hooks, address _vaultCode0, address _vaultCode1) {
         manager = _manager;
-        hook = _hook;
+        require(hooks.length > 0, "HOOKS");
+        hook = hooks[0];
+        for (uint256 i; i < hooks.length; ++i) isOracleHook[hooks[i]] = true;
         vaultCode0 = _vaultCode0;
         vaultCode1 = _vaultCode1;
     }
@@ -37,7 +42,7 @@ contract HurdleVaultFactory {
         external
         returns (HurdleVault vault)
     {
-        if (address(key.hooks) != hook) revert WrongHook();
+        if (!isOracleHook[address(key.hooks)]) revert WrongHook();
         bytes memory init = bytes.concat(
             vaultCode0.code,
             vaultCode1.code,

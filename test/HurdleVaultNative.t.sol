@@ -266,6 +266,11 @@ contract HurdleVaultNativeTest is Test, Deployers {
     }
 
     /// The factory pins only the hook, so it deploys native vaults unchanged.
+    function _hooks() internal view returns (address[] memory a) {
+        a = new address[](1);
+        a[0] = address(hook);
+    }
+
     function test_factoryCreatesNativeVault() public {
         (address k0, address k1) = HurdleVaultCode.deploy();
         assertEq(
@@ -273,7 +278,7 @@ contract HurdleVaultNativeTest is Test, Deployers {
             keccak256(type(HurdleVault).creationCode),
             "code holders != vault creation code"
         );
-        HurdleVaultFactory f = new HurdleVaultFactory(manager, address(hook), k0, k1);
+        HurdleVaultFactory f = new HurdleVaultFactory(manager, _hooks(), k0, k1);
         assertEq(f.vaultCode0(), k0);
         vm.prank(CURATOR);
         vault = f.create(key, 2000, 200, 50, 600);
