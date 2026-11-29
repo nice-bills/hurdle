@@ -19,14 +19,16 @@ const MINT_WETH = 400n * WETH;
 const MAX_UINT = (1n << 256n) - 1n;
 
 /** Reverts the keeper expects in normal operation: a simulation failing with one of these is skipped, not a failure. */
-export const EXPECTED_REVERTS = new Set(["AlreadyParked", "EpochNotOver", "PriceDeviation"]);
+export const EXPECTED_REVERTS = new Set(["AlreadyParked", "EpochNotOver", "PriceDeviation", "PriceLimitAlreadyExceeded"]);
 const SETTLE_CHECK_MS = 60_000;
 const SKIP_EVERY_MS = 60 * 60 * 1000; // record one skipped row per vault/action per hour
+const PRICE_LIMIT_ALREADY_EXCEEDED = "0x7c9c6e8f"; // PoolManager/Pool error: the swap's price limit is already on the wrong side of spot
 const WRAPPED_ERROR = "0x90bfb865"; // PoolManager WrappedError(address target, bytes4 selector, bytes reason, bytes details)
 
 /** Custom-error name from raw revert data; unwraps PoolManager WrappedError (hook reverts surface that way). */
 export function revertNameFromRaw(raw: unknown, depth = 0): string | undefined {
   if (typeof raw !== "string" || raw.length < 10 || depth > 2) return undefined;
+  if (raw.slice(0, 10).toLowerCase() === PRICE_LIMIT_ALREADY_EXCEEDED) return "PriceLimitAlreadyExceeded";
   if (raw.slice(0, 10).toLowerCase() === WRAPPED_ERROR) {
     try {
       const [, , reason] = decodeAbiParameters([{ type: "address" }, { type: "bytes4" }, { type: "bytes" }, { type: "bytes" }], ("0x" + raw.slice(10)) as Hex);
@@ -345,11 +347,27 @@ export function makeKeeper(db: Db, client: Client) {
     return room < cap ? room : cap;
   }
 
+  /**
+   * Spot read that survives the load-balanced public RPC: right after our own swap a lagging node can still answer with the
+   * state before it (the round trip's down leg). The arbitrage then aims at a price spot has already reached and the simulation,
+   * served by a fresher node, reverts PriceLimitAlreadyExceeded. Read until two reads 1.5 s apart agree (max 5 reads).
+   */
+  async function stableSlot0(id: Hex, label: string) {
+    let prev = await withRetry(() => readSlot0(client, id), label, 4);
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const cur = await withRetry(() => readSlot0(client, id), label, 4);
+      if (cur.sqrtPriceX96 === prev.sqrtPriceX96) return cur;
+      prev = cur;
+    }
+    return prev;
+  }
+
   async function nativeArbitrage() {
     if (!nativeKey || !nativePoolId) return;
     if (nativeTarget === null) await loadNativeTarget();
     if (nativeTarget === null) return;
-    const s0 = await withRetry(() => readSlot0(client, nativePoolId), "slot0 native", 4);
+    const s0 = await stableSlot0(nativePoolId, "slot0 native");
     const gap = s0.tick - nativeTarget;
     if (Math.abs(gap) <= env.arbThresholdTicks) return;
     const step = Math.min(Math.abs(gap), env.arbMaxTicks);

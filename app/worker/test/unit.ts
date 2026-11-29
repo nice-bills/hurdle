@@ -20,5 +20,9 @@ assert.equal(planRecenter(-196810, -197010, -196610, 10, MIN, MAX), null);
 // RebalanceIncomplete is still an expected revert (skipped, not failed) but is now surfaced as a warning by the curator
 assert.ok(CURATOR_EXPECTED.has("RebalanceIncomplete"));
 assert.equal(state.curatorWarnings.size, 0);
+// native arb: PoolManager PriceLimitAlreadyExceeded(current, limit) is a stale-read no-op, skipped not failed
+const { revertNameFromRaw, EXPECTED_REVERTS } = await import("../src/keeper.js");
+assert.equal(revertNameFromRaw("0x7c9c6e8f" + "00".repeat(64)), "PriceLimitAlreadyExceeded");
+assert.ok(EXPECTED_REVERTS.has("PriceLimitAlreadyExceeded"));
 console.log("unit: ok");
 process.exit(0);

@@ -15,6 +15,7 @@ Concentrated liquidity pays only if the LP picks the range and the moment. Most 
 ## Proof
 
 - **Real swaps, two weeks** (Oct 31 and Nov 7, ETH/USDC 0.05%): depositors were never below par at any of 166 hourly settlements (details in [Results on real swaps](#results-on-real-swaps)). The default `forge test` suite also pins the claims (hookless pools are washable, donations blocked, fail-safe, sandwiches).
+- **Real flow, live:** 2h20m of real mainnet swaps replayed through the live testnet pool; Chaser beat par and earned carry in every full epoch ([research/live-replay.md](research/live-replay.md)). The v7 contracts have a model audit with runnable PoCs ([research/audit-v7.md](research/audit-v7.md), `test/audit/AuditV7PoC.t.sol`).
 - **On-chain par matches an exact offchain computation** to within 0.001 bp at every settlement.
 - **The curator's side is costly and says so:** a 5% bond earned about +2 to +10% of itself per week in four calm weeks and lost about 93% in a −14% week ([curator economics](#what-a-curator-earns-on-its-bond)).
 
@@ -109,8 +110,8 @@ Concentrated liquidity pays only if the LP picks the range and the moment. Most 
 source is the live `feeGrowthGlobal`, which anyone can raise inside one block with a wash round trip, so par (and the
 bond payout it drives) is washable; with the hook, the vault reads the block-open snapshot, which same-block swaps cannot
 move (`test_hooklessPoolParIsWashable`). A snapshot has to be written from the pool's first swap, and the TWAP needs the
-pool's whole history, so an existing pool cannot be retrofitted with a hook: the vault runs on a new pool whose only hook
-is `HurdleHook` (the factory enforces it).
+pool's whole history, so an existing pool cannot be retrofitted with a hook: the vault runs on a new pool whose hook is on
+the factory's allowlist (the v7 factory allows the v6 `HurdleHook`; a hook that inherits `HurdleOracle` can be added to a new factory).
 
 ## Results on real swaps
 
@@ -163,7 +164,7 @@ Carry alone looks large because it is small money on a small base; the net colum
 | Patient (mWETH/mUSDC, ±10%, ERC20 shares) | [`0x7854b8dEf4707c7969ABB2070D8E42418d43171f`](https://sepolia.uniscan.xyz/address/0x7854b8dEf4707c7969ABB2070D8E42418d43171f) |
 | Chaser (mWETH/mUSDC, ±2%, ERC20 shares) | [`0x7e8e237f230Eee3AC762A8EbeD1B98B497eF3db9`](https://sepolia.uniscan.xyz/address/0x7e8e237f230Eee3AC762A8EbeD1B98B497eF3db9) |
 
-Native vaults: `firstDeposit` / `deposit` take ETH as `msg.value` (the app sends it); bond, NAV and shares are in mUSDC. Bond 10%, carry 20%, min bond 2%, epoch 1 h, same as v6 Patient / Chaser. Seeded with 0.0004 ETH per native vault, 1 mWETH per ERC20 vault, 0.0205 ETH of full-range depth in the native pool. First live v7 settle: [`0xf3715c71…`](https://sepolia.uniscan.xyz/tx/0xf3715c7195cbaf724e23c098d10c2f0582c7e6d31abb7330d42b68b56dd89efc) (keeper, ERC20 Patient v7, 2026-11-29 14:07 UTC). The keeper's synthetic flow and arbitrage still run on the v6 pool only, so the native pool has no flow yet (par is principal, settles are still hourly).
+Native vaults: `firstDeposit` / `deposit` take ETH as `msg.value` (the app sends it); bond, NAV and shares are in mUSDC. Bond 10%, carry 20%, min bond 2%, epoch 1 h, same as v6 Patient / Chaser. Seeded with 0.0004 ETH per native vault, 1 mWETH per ERC20 vault, 0.0205 ETH of full-range depth in the native pool. First live v7 settle: [`0xf3715c71…`](https://sepolia.uniscan.xyz/tx/0xf3715c7195cbaf724e23c098d10c2f0582c7e6d31abb7330d42b68b56dd89efc) (keeper, ERC20 Patient v7, 2026-11-29 14:07 UTC). Since 2026-11-29 the keeper also runs round trips and arbitrage on the native pool (sized to its depth, `*_native` actions), and the native pool depth was topped up with `script/AddNativeDepth.s.sol` (about 0.045 ETH of full-range liquidity in total). Native vaults still hold only about $2 each, so their carry is dust; the ERC20 Chaser v7 beat par at all of its first five settles, about 0.3 mUSDC of carry each.
 
 **v6 (deployed 2026-11-26, block 68869576), still running:**
 
@@ -181,7 +182,7 @@ Native vaults: `firstDeposit` / `deposit` take ETH as `msg.value` (the app sends
 
 Three vaults, created through the factory (`isVault` true); factory deployed at block 68869576. Full output: `script/out/deploy-1301.json`.
 **Token order (same as v5, flipped from v4):** the mocks sort so currency0 is mWETH and currency1 is mUSDC (`wethIs0 = true`). The bond, NAV, par and vault shares are all in token1, so in v5/v6 they are mUSDC (6 decimals); in v4 they were mWETH. The app, worker and keeper read the order from the deployment (no hard-coded order).
-The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for scripted moves) run against v6 and v7 (v7 vaults are listed in `deployment-1301.json` under `v7`; the arbitrage and synthetic flow stay on the v6 pool) (the keeper's arbitrage target tick comes from `keeperTargetTick` in `app/shared/deployment-1301.json`: -196800, the post-move tick). The curator bot only re-centres Patient and Chaser: Reckless is deliberately unmanaged so it gets fired.
+The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for scripted moves) run against v6 and v7 (v7 vaults are listed in `deployment-1301.json` under `v7`; synthetic flow and arbitrage run on both the v6 pool and the native pool) (the keeper's arbitrage target tick comes from `keeperTargetTick` in `app/shared/deployment-1301.json`: -196800, the post-move tick, for both pools). The curator bot only re-centres Patient and Chaser: Reckless is deliberately unmanaged so it gets fired.
 
 **v6 live story (2026-11-26, all UTC, testnet, synthetic flow):**
 - 19:42:58, block 68869750: a scripted swap moved the price by −555 ticks (about −5.4%), to tick −196800 ([tx `0x402b94…`](https://sepolia.uniscan.xyz/tx/0x402b945d81e588353cca92c34cb009ab4defa46b5d9d2c2f52ca48637a3d8974)). The keeper then held spot at that target.
@@ -189,7 +190,7 @@ The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for sc
 - Patient and Chaser missed too; their bonds paid 50.3 and 102.9 mUSDC. The curator bot repaid both deficits (`postBond`) at about 20:50:41 ([Patient](https://sepolia.uniscan.xyz/tx/0xfc720161e75786a3a1c390a2b23d4b385115ed47c197b1dba7b839b78285d0f4), [Chaser](https://sepolia.uniscan.xyz/tx/0xd6b8eeb8c638dcee234a8f30fe7f5b86aa82c32a560f15fb010c3dfcaf62c030)). That was after the 300 s deposit window, so the worker now checks deficits every 60 s and right after each settle.
 - ~21:00: Chaser was re-centred (it had been out of range since 19:42; the bot's single strict `rebalance(.., 200)` kept reverting `RebalanceIncomplete`). Done by hand in two steps, `rebalance(c−200, c+200, 10000)` then `(…, 200)`; the bot now does the same two steps.
 - From 22:42 every hourly settle beat par: Chaser's curator kept ~0.35 mUSDC carry per hour, Patient's ~0.07, depositors ended above par, and the keeper was paid its settler bounty (`SettlerPaid`) each time ([Chaser settle 01:45 UTC](https://sepolia.uniscan.xyz/address/0xaCd6a6228D29a099BA269B2b3d39745b24C3fD24#events)). This is the reward side running live, with no human input.
-- Carry has not shown yet on any deployment: v6 spent its first epochs out of range. The keeper's flow was raised to 2 mWETH per round trip so an in-range Chaser earns carry (see the worker README); the replays on real swap data are the carry evidence.
+- Carry has shown live: v6 spent its first epochs out of range, then the keeper's flow (raised to 2 mWETH per round trip) let the in-range Chaser earn carry every hour (lines above). Under replayed real flow (2h20m of 2026-11-07 swaps sent through the live pool, [research/live-replay.md](research/live-replay.md)) Chaser beat par in both fully covered epochs with 0.54 mUSDC of carry each, and Patient missed one epoch (bond paid 1.63 mUSDC) and beat the next. The offline replays on real swap data remain the main evidence.
 
 **History (details and addresses: [research/deploy.md](research/deploy.md#deployment-history), `script/out/deploy-1301-v*.json`):**
 - v5 (2026-11-26, factory `0x77d21c4464290826651583eF6cF43dC1018d9e74`): a scripted −593-tick move at 15:00 fired Reckless at the 15:58 settle; Patient and Chaser paid 50 / 40 mUSDC and were refilled. Kept read-only in the app.
@@ -210,7 +211,7 @@ The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for sc
 | `data/` | five weeks of real ETH/USDC swaps (Uniswap v3 mainnet) + Python reference (`par_check.py`) |
 | `demo/` | replay → JSON (`build_json.py`) and the chart UI (`ui/`) |
 | `script/` | Unichain Sepolia deploy, two steps: `DeployHurdleHook.s.sol` (hook, mocks, routers, pool), `DeployVaults.s.sol` (vaults, 10+ min later) ([research/deploy.md](research/deploy.md)) |
-| `research/` | math, harness, audits ([audit-independent.md](research/audit-independent.md), [audit-fixes.md](research/audit-fixes.md), [audit2.md](research/audit2.md)), deploy notes |
+| `research/` | math, harness, audits ([audit-independent.md](research/audit-independent.md), [audit-fixes.md](research/audit-fixes.md), [audit2.md](research/audit2.md), [audit-v7.md](research/audit-v7.md) with PoCs in `test/audit/AuditV7PoC.t.sol`), [live replay](research/live-replay.md), deploy notes |
 
 ## Run
 
@@ -229,7 +230,7 @@ cd demo && python3 -m http.server 8000         # open http://localhost:8000/ui/
 Live wallet flow (spends testnet gas, needs the hourly deposit window; not part of `e2e.sh`): fund a throwaway key in a chmod 600 file, then
 `UITEST_KEY_FILE=~/.config/hurdle/uitest.key node app/web/e2e/wallet-flow.mjs` (headless Chromium + injected wallet; mints, swaps, deposits, withdraws on the live dApp; screenshots go to `design/mockups/v2/build/walletflow-<n>.png`).
 
-**Coverage** (`src/`, 2026-11-29, 131 tests): 98.3% lines (473/481) / 73.3% branches (96/131); functions 100%. Per file: hook 97.0% / 83.3%, vault 98.7% / 71.4%, factory 100% / 100%. Uncovered branches are mostly `require` guards and safety early-returns.
+**Coverage** (`src/`, 2026-11-29, 197 tests passing, 1 skipped, in 23 suites with 24 invariants; `--ir-minimum`, so source maps are approximate): 94.6% lines (698/738) / 80.3% branches (143/178). Per file (lines / branches): vault 93.7% / 85.4%, hook 99.0% / 94.4%, oracle 96.8% / 66.7%, factory 94.4% / 16.7%, vault code 90.9% / 0%, dynamic-fee example 87.0% / 50%. The weakest branches are the factory and oracle guards (`CODEHASH`, `WrongHook`, `CreateFailed`, `consult` reverts); uncovered branches are mostly `require` guards and safety early-returns.
 
 ## Limits (known, documented)
 
@@ -322,7 +323,7 @@ Live wallet flow (spends testnet gas, needs the hourly deposit window; not part 
   research/) and a multi-model review council, but no independent human Solidity review. The custom accounting
   (shares, bond, deficit, shortfall gross-up, carry) is high-impact; do not rely on the depositor guarantee with
   meaningful funds before an external audit. Testnet only (mock tokens).
-- **Live flow is synthetic.** The testnet pool has no organic traders. All volume comes from the worker keeper's
-  round trips (size set by `ROUNDTRIP_WETH`, default 2 mWETH per leg, every 10 min), and the keeper also acts as the
+- **Live flow is synthetic or replayed.** The testnet pools have no organic traders. Volume comes from the worker keeper's
+  round trips (plus one 2h20m replay of real mainnet swaps, [research/live-replay.md](research/live-replay.md), v6 pool only) (size set by `ROUNDTRIP_WETH`, default 2 mWETH per leg, every 10 min), and the keeper also acts as the
   arbitrageur that returns spot to a reference tick after park/re-centre swaps. Carry, fees and the depositor-vs-par line on the live
   vault pages therefore reflect that script, not market demand: expect fees on the order of 3 bp of NAV per hour on an in-range ±2% vault (2 mWETH per leg on the v6 pool depth), and bond drains on the passive/out-of-range ones. The replays on real swap data (above) are the evidence for the mechanism.
