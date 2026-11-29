@@ -26,3 +26,4 @@ data/weeks/*.log
 # forge broadcast history (run-latest.json is kept)
 broadcast/**/run-1*.json
 __pycache__/
+research/lp-vs-par/.cache/
