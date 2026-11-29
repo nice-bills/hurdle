@@ -149,6 +149,18 @@ export function SourceBadge({ source, head }: { source?: DataSource; head?: numb
   );
 }
 
+/** true once `waiting` has stayed true for `ms`: lets a loading state give way to a plain "slow" note instead of
+ *  leaving a placeholder up. Resets when the wait ends. */
+export function useSlow(waiting: boolean, ms = 6000) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return setSlow(false);
+    const t = setTimeout(() => setSlow(true), ms);
+    return () => clearTimeout(t);
+  }, [waiting, ms]);
+  return slow;
+}
+
 export function Skeleton({ className = "" }: { className?: string }) {
   return <span aria-hidden className={`skeleton block ${className}`} />;
 }

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { loadReplay, type ReplayData } from "@/lib/replay";
 import { fmtSignedPct } from "@/lib/format";
 import { Legend, ParChart } from "./par-chart";
-import { Skeleton } from "./ui";
+import { useSlow } from "./ui";
 import { IconArrow } from "./icons";
 import { useSeen } from "./motion";
 
@@ -15,9 +15,11 @@ export function HeroChart() {
   const [pos, setPos] = useState<number | undefined>(undefined);
   const raf = useRef(0);
   const [seenRef, seen] = useSeen<HTMLDivElement>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
-    loadReplay("range-week").then(setD).catch(() => {});
+    loadReplay("range-week").then(setD).catch(() => setFailed(true));
   }, []);
+  const slow = useSlow(!d);
   useEffect(() => {
     if (!d) return;
     if (!seen) return setPos(0); // wait until the chart scrolls into view, then draw the week
@@ -36,12 +38,15 @@ export function HeroChart() {
   }, [d, seen]);
 
   if (!d)
+    // drawn at once: the empty chart frame with a ghost line, then a plain note if the data is slow (no skeleton)
     return (
-      <div ref={seenRef} className="relative h-[300px] w-full" role="status" aria-label="Loading chart">
-        <Skeleton className="h-full w-full" />
+      <div ref={seenRef} className="relative h-[300px] w-full rounded-[18px] bg-bg-2/60" role="status" aria-label={slow || failed ? "The replay is slow to load" : "Loading chart"}>
         <svg aria-hidden className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
           <path d="M0 62 C12 58 20 70 32 55 S52 40 62 48 S84 30 100 34" fill="none" stroke="var(--ink-3)" strokeWidth="1.5" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
         </svg>
+        <div className="absolute bottom-3 left-3 text-[12.5px] text-ink-2">
+          {slow || failed ? <>The replay is slow to load. <Link href="/replay" className="font-medium text-ink underline-offset-2 hover:underline">Open the replay</Link></> : "Loading a real week…"}
+        </div>
       </div>
     );
   const P = d.points;
