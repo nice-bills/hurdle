@@ -263,6 +263,7 @@ class Path:
         self.keys = [pos_key(r["block"], r["li"]) for r in swaps]
         self.s = [r["s"] for r in swaps]
         self.f0, self.f1 = [0.0] * len(swaps), [0.0] * len(swaps)
+        self.sh0, self.sh1 = [1.0] * len(swaps), [1.0] * len(swaps)   # LP share of fee per swap (protocol keeps 1/N)
         fpk = [(pos_key(e["block"], e["li"]), e["new0"], e["new1"]) for e in fp_events]
         n0, n1, j = initial_fp[0], initial_fp[1], 0
         c0 = c1 = 0.0
@@ -272,6 +273,7 @@ class Path:
                 n0, n1 = fpk[j][1], fpk[j][2]
                 j += 1
             s1 = r["s"]
+            self.sh0[i], self.sh1[i] = 1 - (1 / n0 if n0 else 0), 1 - (1 / n1 if n1 else 0)
             if i:
                 if r["a1"] > 0 and s1 > prev:      # token1 in, price (S) up
                     c1 += (s1 - prev) * FEE_RATIO * (1 - (1 / n1 if n1 else 0))
@@ -458,14 +460,12 @@ def model_fees_usd(c, path, swaps):
         if r["a1"] > 0 and s1 > prev:
             lo, hi = max(prev, sa), min(s1, sb_)
             if hi > lo:
-                f1 += (hi - lo) * FEE_RATIO
+                f1 += (hi - lo) * FEE_RATIO * path.sh1[i]
         elif r["a0"] > 0 and s1 < prev:
             lo, hi = max(s1, sa), min(prev, sb_)
             if hi > lo:
-                f0 += (1 / lo - 1 / hi) * FEE_RATIO
+                f0 += (1 / lo - 1 / hi) * FEE_RATIO * path.sh0[i]
         prev = s1
-    f0 *= 1 - (1 / path.n0 if path.n0 else 0)
-    f1 *= 1 - (1 / path.n1 if path.n1 else 0)
     return c["L"] * (f0 * (Sc * Sc) + f1) / (Sc * Sc) / 1e6, f0, f1
 
 

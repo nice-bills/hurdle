@@ -511,6 +511,15 @@ contract V2Features is VaultFixture {
         emit log_named_int("gap B - A_used (capped), bp of start NAV ", (int256(realFullRange) - int256(a.bench - _principal(nav0, s0))) * 10_000 / int256(nav0));
         assertGe(a.vaultShareBp, 5000, "vault is not the majority of in-range liquidity");
         assertGe(realFullRange, a.creditUncapped, "par does not undercount");
+        // The README's "23 bp" at 85% of in-range liquidity.
+        _pinEndo(a, realFullRange, nav0);
+    }
+
+    function _pinEndo(EndoResult memory a, uint256 realFullRange, uint256 nav0) internal pure {
+        assertApproxEqAbs(
+            (realFullRange - a.creditUncapped) * 10_000 / nav0, 23, 2, "undercount no longer ~23 bp (update README)"
+        );
+        assertApproxEqAbs(a.vaultShareBp, 8500, 100, "vault share no longer ~85%");
     }
 
     function _principal(uint256 nav0, uint160 s0) internal view returns (uint256) {

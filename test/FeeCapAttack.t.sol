@@ -183,5 +183,7 @@ contract FeeCapAttackTest is Test, Deployers {
         assertGe(navNow, bench, "in-range vault fell below par under wash trading");
         assertGe(navNow - nav0 + 1e12, uncapped, "vault earned less than the full-range credit");
         assertFalse(vault.fired());
+        // README: the real gain is a large multiple of par's uncapped credit (measured ~82x here).
+        assertGe((navNow - nav0) / uncapped, 50, "concentration factor below 50x (update README)");
     }
 }

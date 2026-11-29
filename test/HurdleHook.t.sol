@@ -342,6 +342,56 @@ contract HurdleHookTest is Test, Deployers {
 
         // ~12k for the TWAP write + ~28k for the block-open fee-growth snapshot (second audit, #7).
         // Paid by the first swap of each block only; later swaps in the block skip both writes.
+        // Coverage instrumentation inflates gas (forge coverage), so the budget is skipped there:
+        // run it as `HURDLE_SKIP_GAS=1 forge coverage --report summary --ir-minimum`.
+        if (vm.envOr("HURDLE_SKIP_GAS", false)) return;
         assertLt(hookSteadyGas, plainSteadyGas + 45_000, "hook overhead must stay under 45k gas");
+    }
+
+    /// "Later swaps in the same block skip both writes": the second swap of a block leaves the oracle
+    /// state and the block-open fee-growth snapshot untouched, and costs almost nothing extra.
+    function test_gasSecondSwapInBlockHasNoOverhead() public {
+        // Warm the ring so the first swap below is a steady-state one.
+        for (uint256 i = 0; i < 34; ++i) {
+            vm.warp(START + 100 + i * 70);
+            swap(key, true, -1e13, ZERO_BYTES);
+            swap(noHookKey, true, -1e13, ZERO_BYTES);
+        }
+        vm.warp(START + 100 + 40 * 70);
+        swap(key, false, -1e13, ZERO_BYTES); // first swap of the block: pays the writes
+        swap(noHookKey, false, -1e13, ZERO_BYTES);
+
+        bytes32 oracleBefore = _oracleHash();
+        bytes32 snapBefore = _refHash();
+        assertEq(_lastTs(), uint32(block.timestamp), "first swap wrote this block");
+
+        uint256 g = gasleft();
+        swap(key, true, -1e13, ZERO_BYTES); // second swap, same block
+        uint256 hookGas = g - gasleft();
+        g = gasleft();
+        swap(noHookKey, true, -1e13, ZERO_BYTES);
+        uint256 plainGas = g - gasleft();
+
+        assertEq(_oracleHash(), oracleBefore, "oracle state unchanged");
+        assertEq(_refHash(), snapBefore, "fee-growth snapshot unchanged");
+
+        console2.log("second swap in block, hook overhead (gas):", int256(hookGas) - int256(plainGas));
+        if (vm.envOr("HURDLE_SKIP_GAS", false)) return; // instrumented gas, see above
+        // The writes cost ~12k + ~28k; the cheap path is one call plus two warm-ish SLOADs.
+        assertLt(hookGas, plainGas + 5_000, "second swap in a block must skip the ~40k of writes");
+    }
+
+    function _oracleHash() internal view returns (bytes32) {
+        (uint32 a, uint32 b, int56 c, uint32 d) = hook.oracleState(key.toId());
+        return keccak256(abi.encode(a, b, c, d));
+    }
+
+    function _refHash() internal view returns (bytes32) {
+        (uint256 a, uint256 b) = hook.referenceFeeGrowth(key.toId());
+        return keccak256(abi.encode(a, b));
+    }
+
+    function _lastTs() internal view returns (uint32 ts) {
+        (, ts,,) = hook.oracleState(key.toId());
     }
 }
