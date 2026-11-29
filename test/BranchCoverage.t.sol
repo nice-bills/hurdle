@@ -60,9 +60,6 @@ contract BranchCoverageTest is VaultFixture {
         new HurdleVault(manager, k, CURATOR, 2000, 99, 20, 600);
         vm.expectRevert(bytes("EPOCH"));
         new HurdleVault(manager, k, CURATOR, 2000, 200, 50, 599);
-        k.currency0 = Currency.wrap(address(0));
-        vm.expectRevert(bytes("NATIVE"));
-        new HurdleVault(manager, k, CURATOR, 2000, 200, 50, 600);
 
         // The limits themselves are accepted.
         k = key;

@@ -221,6 +221,12 @@ contract HurdleInvariantTest is Test, Deployers {
         assertEq(handler.ghostDeficitPerShareViolations(), 0, "deficit per depositor share moved");
     }
 
+    /// 12. Transferable shares: no transfer moves supply, excluded shares, deficit, bond or par, and the
+    ///     curator can neither send nor receive.
+    function invariant_transfersKeepAccounting() public view {
+        assertEq(handler.ghostTransferViolations(), 0, "transfer broke an accounting identity");
+    }
+
     /// 11. Handler gaps closed: bounty recipients are summed in sumShares (invariant 1 of the original suite),
     ///     and the new actions are reachable.
     function test_handlerGapsClosed() public {
@@ -303,7 +309,7 @@ contract HurdleInvariantTest is Test, Deployers {
         uint256 seed = 12345;
         for (uint256 i; i < 512; ++i) {
             seed = uint256(keccak256(abi.encode(seed)));
-            uint256 action = seed % 13;
+            uint256 action = seed % 15;
             if (action == 0) handler.deposit(seed >> 8, seed >> 16);
             else if (action == 1) handler.withdraw(seed >> 8, seed >> 16);
             else if (action == 2) handler.depositThenWithdraw(seed >> 8, seed >> 16);
@@ -315,8 +321,12 @@ contract HurdleInvariantTest is Test, Deployers {
             else if (action == 9) handler.reclaimBond();
             else if (action == 10) handler.curatorDeposit(seed >> 8);
             else if (action == 11) handler.curatorWithdraw(seed >> 8);
-            else handler.keeperSettle(seed >> 8);
+            else if (action == 12) handler.keeperSettle(seed >> 8);
+            else if (action == 13) handler.transferShares(seed >> 8, seed >> 16, seed >> 24);
+            else handler.transferCurator(seed >> 8, seed >> 16, seed % 2 == 0);
         }
+        assertGt(handler.ghostTransferOk(), 0, "no transfer exercised");
+        assertEq(handler.ghostTransferViolations(), 0, "transfer broke an accounting identity");
         assertGt(handler.ghostSettlements(), 0, "no settlement observed");
         assertGt(handler.ghostCoveredSettlements(), 0, "no covered shortfall settlement exercised");
         assertGt(handler.ghostSwapOk(), 0, "no swap succeeded");

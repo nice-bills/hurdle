@@ -13,6 +13,7 @@ import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 import {HurdleHook} from "../src/HurdleHook.sol";
 import {HurdleVault} from "../src/HurdleVault.sol";
 import {HurdleVaultFactory} from "../src/HurdleVaultFactory.sol";
+import {HurdleVaultCode} from "../src/HurdleVaultCode.sol";
 
 /// @notice Step 2 of 2. Reads the JSON written by DeployHurdleHook.s.sol and deploys the Patient (±10%) and
 ///         Chaser (±2%) demo vaults on that pool through a HurdleVaultFactory pinned to the hook: post bond, first deposit, rebalance. Adds `patientVault` and
@@ -60,7 +61,8 @@ contract DeployVaults is Script {
         vm.startBroadcast(pk);
         (, int24 tick,,) = c.manager.getSlot0(c.key.toId());
         address depositor = _depositor(pk);
-        c.factory = new HurdleVaultFactory(c.manager, address(c.hook));
+        (address k0, address k1) = HurdleVaultCode.deploy();
+        c.factory = new HurdleVaultFactory(c.manager, _hookList(address(c.hook)), k0, k1, keccak256(type(HurdleVault).creationCode));
         // Bond in bps of the deposit's value: Patient and Chaser 10% (healthy, depositable demo vaults),
         // Reckless 2.5% with a ±1% range: the scripted price move fires it.
         patient = _vault(c, vm.addr(pk), depositor, tick, 950, 1000);
@@ -69,6 +71,11 @@ contract DeployVaults is Script {
         vm.stopBroadcast();
 
         _write(c, patient, chaser, reckless, depositor);
+    }
+
+    function _hookList(address h) internal pure returns (address[] memory a) {
+        a = new address[](1);
+        a[0] = h;
     }
 
     function _load() internal view returns (Ctx memory c) {

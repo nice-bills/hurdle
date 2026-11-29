@@ -120,11 +120,10 @@ contract ProofClaimsTest is VaultFixture {
         assertEq(g0, 0, "fee growth token0");
         assertEq(g1, 0, "fee growth token1");
 
-        // The vault's cap on such a pool is the 1000% ceiling, but there is nothing for it to clip.
-        HurdleVault v = new HurdleVault(manager, dk, CURATOR, 2000, 200, 50, 600);
-        assertEq(v.maxFeeAprBps(), 100_000, "ceiling");
-        uint160 s = TickMath.getSqrtPriceAtTick(0);
-        assertEq(v.benchmark(10e18, s, s, g0, g1, 3600), 10e18, "par on a dynamic-fee pool is principal only");
+        // v7: a vault on a dynamic-fee pool needs the hook to declare a base fee (hurdleCapFee); the live
+        // HurdleHook declares none, so vault creation reverts rather than calibrate the cap on a zero fee.
+        vm.expectRevert(bytes("DYNFEE"));
+        new HurdleVault(manager, dk, CURATOR, 2000, 200, 50, 600);
     }
 
     // ---------------------------------------------------------------------
