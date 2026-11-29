@@ -94,7 +94,7 @@ def get_logs(name, address, topics, lo, hi):
             return rpc("eth_getLogs", [{"address": address, "topics": topics,
                                         "fromBlock": hex(sp[0]), "toBlock": hex(sp[1])}], tries=3) or []
         except RuntimeError as e:   # result cap (10k logs): split the span and retry
-            if "10000" in str(e) and sp[1] > sp[0]:
+            if ("10000" in str(e) or sp[1] - sp[0] > 1000) and sp[1] > sp[0]:   # result cap or flaky big range: split
                 mid = (sp[0] + sp[1]) // 2
                 return one((sp[0], mid)) + one((mid + 1, sp[1]))
             raise
@@ -196,12 +196,14 @@ def pool_liquidity(owner, tl, tu, block):
 
 
 # ---------------------------------------------------------------- data load
-def load(end_date, days, head_override=None):
+def load(end_date, days, head_override=None, tail_blocks=None):
     end_ts = calendar.timegm(time.strptime(end_date, "%Y-%m-%d"))
     start_ts = end_ts - days * 86400
     head = head_override or int(rpc("eth_blockNumber", []), 16)
     sb = first_block_at(start_ts, head)
     eb = first_block_at(end_ts, head) - 1
+    if tail_blocks:
+        head = min(head, eb + tail_blocks)   # older windows: look for late collects only this far past the window
     print(f"window {time.strftime('%F', time.gmtime(start_ts))}..{time.strftime('%F', time.gmtime(end_ts - 1))} UTC, "
           f"blocks {sb}..{eb}, event tail to head {head}", flush=True)
     swaps_raw = get_logs("swap", POOL, [T_SWAP], sb - 2000, eb)
@@ -261,6 +263,7 @@ class Path:
         self.keys = [pos_key(r["block"], r["li"]) for r in swaps]
         self.s = [r["s"] for r in swaps]
         self.f0, self.f1 = [0.0] * len(swaps), [0.0] * len(swaps)
+        self.sh0, self.sh1 = [1.0] * len(swaps), [1.0] * len(swaps)   # LP share of fee per swap (protocol keeps 1/N)
         fpk = [(pos_key(e["block"], e["li"]), e["new0"], e["new1"]) for e in fp_events]
         n0, n1, j = initial_fp[0], initial_fp[1], 0
         c0 = c1 = 0.0
@@ -270,6 +273,7 @@ class Path:
                 n0, n1 = fpk[j][1], fpk[j][2]
                 j += 1
             s1 = r["s"]
+            self.sh0[i], self.sh1[i] = 1 - (1 / n0 if n0 else 0), 1 - (1 / n1 if n1 else 0)
             if i:
                 if r["a1"] > 0 and s1 > prev:      # token1 in, price (S) up
                     c1 += (s1 - prev) * FEE_RATIO * (1 - (1 / n1 if n1 else 0))
@@ -456,14 +460,12 @@ def model_fees_usd(c, path, swaps):
         if r["a1"] > 0 and s1 > prev:
             lo, hi = max(prev, sa), min(s1, sb_)
             if hi > lo:
-                f1 += (hi - lo) * FEE_RATIO
+                f1 += (hi - lo) * FEE_RATIO * path.sh1[i]
         elif r["a0"] > 0 and s1 < prev:
             lo, hi = max(s1, sa), min(prev, sb_)
             if hi > lo:
-                f0 += (1 / lo - 1 / hi) * FEE_RATIO
+                f0 += (1 / lo - 1 / hi) * FEE_RATIO * path.sh0[i]
         prev = s1
-    f0 *= 1 - (1 / path.n0 if path.n0 else 0)
-    f1 *= 1 - (1 / path.n1 if path.n1 else 0)
     return c["L"] * (f0 * (Sc * Sc) + f1) / (Sc * Sc) / 1e6, f0, f1
 
 
@@ -519,10 +521,12 @@ def main():
     ap.add_argument("--end-date", help="UTC date (exclusive end, e.g. 2026-11-29); default = today")
     ap.add_argument("--days", type=int, default=30)
     ap.add_argument("--head", type=int, help="pin the head block used for the event tail (reproducibility)")
+    ap.add_argument("--tail-blocks", type=int, help="limit the post-window collect lookahead (use for old windows)")
+    ap.add_argument("--tag", default="", help="suffix for results/summary files (e.g. rise)")
     ap.add_argument("--model-sample", type=int, default=400, help="positions used for the fee-model check")
     a = ap.parse_args()
     end_date = a.end_date or time.strftime("%Y-%m-%d", time.gmtime())
-    D = load(end_date, a.days, a.head)
+    D = load(end_date, a.days, a.head, a.tail_blocks)
     swaps = parse_swaps(D["swaps"])
     mints, burns, cols, fp = parse_pool(D["pool"])
     fp0 = int(eth_call(POOL, "0x3850c7bd", D["sb"] - 1)[2:][5 * 64:6 * 64], 16)
@@ -570,7 +574,8 @@ def main():
     allr = rows
     jit = [r for r in rows if r["jit"]]
     main_rows = [r for r in rows if not r["jit"]]
-    out = {"window": {"start_ts": D["start_ts"], "end_ts": D["end_ts"], "start_block": D["sb"], "end_block": D["eb"],
+    p_start, p_end = 1e12 / path.at(D["sb"], 0)[0] ** 2, 1e12 / path.end_of_block(D["eb"])[0] ** 2
+    out = {"eth_usd_start": p_start, "eth_usd_end": p_end, "eth_move_pct": 100 * (p_end / p_start - 1), "window": {"start_ts": D["start_ts"], "end_ts": D["end_ts"], "start_block": D["sb"], "end_block": D["eb"],
                       "event_tail_head": D["head"]},
            "feeProtocol": {"start": fp0, "end": fpe, "events": len(fp)},
            "fee_growth_check": {"token0_recon_over_archive": rec0 / arch0, "token1_recon_over_archive": rec1 / arch1},
@@ -598,12 +603,12 @@ def main():
     cols_out = ["id", "kind", "tick_lower", "tick_upper", "open_block", "close_block", "open_ts", "close_ts", "duration_s",
                 "jit", "two_sided", "open_price_usd", "close_price_usd", "deposit_usd", "outcome_usd", "par_usd", "hodl_usd",
                 "fees_usd", "par_fees_usd", "gap_vs_par_bp", "gap_vs_hodl_bp", "beat_par", "beat_hodl"]
-    with open(os.path.join(HERE, "results.csv"), "w", newline="") as f:
+    with open(os.path.join(HERE, f"results{a.tag}.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols_out)
         for r in sorted(rows, key=lambda r: r["open_block"]):
             w.writerow([f"{r[k]:.6f}" if isinstance(r[k], float) else r[k] for k in cols_out])
-    with open(os.path.join(HERE, "summary.json"), "w") as f:
+    with open(os.path.join(HERE, f"summary{a.tag}.json"), "w") as f:
         json.dump(out, f, indent=1, default=str)
     h = out["headline"]
     print(json.dumps({k: out[k] for k in ("window", "feeProtocol", "fee_growth_check", "fee_model_check", "exclusions", "concentration")}, indent=1))
