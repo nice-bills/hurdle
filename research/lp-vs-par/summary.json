@@ -20,8 +20,8 @@
  },
  "fee_model_check": {
   "n": 400,
-  "median_actual_over_model": 1.0000000454234492,
-  "p10": 0.9999997387735167,
+  "median_actual_over_model": 1.00000004542345,
+  "p10": 0.9999997387735166,
   "p90": 1.000000194013789,
   "share_within_5pct": 1.0
  },
