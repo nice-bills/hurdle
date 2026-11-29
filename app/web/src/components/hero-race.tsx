@@ -146,13 +146,15 @@ export function HeroRace() {
     <PressureField>
       {(wx) => (
       <div className="p-3 sm:p-8">
-      <div className="mx-auto mb-3 max-w-[820px] rounded-[26px] bg-surface/85 px-5 py-6 text-center backdrop-blur-md sm:mb-6 sm:px-10 sm:py-8">
-        <p className="rise mb-4 inline-flex items-center gap-2 rounded-full bg-bg-2 px-3 py-1 text-[12.5px] text-ink-2">
+      {/* phones: no panel, the field shows around and between the lines; each line gets its own tight scrim.
+          wider screens: one frosted reading panel */}
+      <div className="mx-auto max-w-[820px] px-1 pb-14 pt-12 sm:mb-6 sm:rounded-[26px] sm:bg-surface/85 sm:px-10 sm:py-8 sm:text-center sm:backdrop-blur-md">
+        <p className="rise mb-4 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1 text-[12.5px] text-ink-2 sm:bg-bg-2">
           <span className={`h-2 w-2 rounded-full ${wx.tone === "you" ? "bg-you" : wx.tone === "ice" ? "bg-ice" : "bg-good"}`} />
           Pool weather: {wx.label}{wx.live ? ` · ${wx.beat} of ${wx.live} beat par last hour` : ""}
         </p>
-        <h1 id="race-title" className="rise text-balance text-[clamp(2rem,5vw,3.4rem)] font-medium leading-[1.03] tracking-[-0.04em]">
-          Every hour, your curator jumps a hurdle. Miss it, and their bond pays you.
+        <h1 id="race-title" className="rise text-balance text-[clamp(2rem,5vw,3.4rem)] font-medium leading-[1.22] tracking-[-0.04em] sm:leading-[1.03]">
+          <span className="rounded-[10px] bg-surface/92 box-decoration-clone px-2 py-0.5 sm:rounded-none sm:bg-transparent sm:p-0">Every hour, your curator jumps a hurdle. Miss it, and their bond pays you.</span>
         </h1>
       </div>
 
