@@ -152,6 +152,27 @@ Redeploy done 2026-11-17 (step 1 11:25 UTC, step 2 12 min later); the superseded
   must be re-measured with `forge build --sizes`.
 
 
+## v7 deploy (2026-11-29, chain 1301)
+
+Script: `script/DeployV7.s.sol` (`PHASE=1`, then `PHASE=2` once the native pool is 10 min old; `FOUNDRY_CONFIG=script/foundry.deploy.toml`, `PRIVATE_KEY` from env, never logged). Reads the v6 JSON (hook, mocks, routers), writes `script/out/deploy-1301-v7.json`. `script/AddNativeDepth.s.sol` adds depth to the native pool (0.02 ETH added).
+
+- Phase 1: vault code data contracts `0x9B097468BbfC00c34e6E217308510fc7f58F9C64` / `0x633f7c7A4516A035Df2F88C23626318321e9b4A0`, factory `0xB4164bc332414dC3842A4D3752Af4218F094Fc30` (allowlist [v6 hook `0x7deB3F0A5218a7eD540EC55D8fbe1d59060E10A0`], code hash `0x7674a39fc442b65fc16a3b6de7f99d84b186b13f1151a5d4c64b2ad59125b1bb`) at block 69105118; native pool initialised at the v6 price (id `0x0bb0c4d196734a7b06588992d9bca1b22739207c79e43dff6c20b3d571c41411`), 0.0005 ETH full-range liquidity; ERC20 Patient `0x7854b8dEf4707c7969ABB2070D8E42418d43171f` and Chaser `0x7e8e237f230Eee3AC762A8EbeD1B98B497eF3db9` on the v6 pool.
+- Phase 2 (after the 10 min TWAP warm-up): native Patient `0xDAcde96d06576F46aaD0a4d120Ddf659A92bd0eF` and Chaser `0x1a8aF87967abdB94137Da74030702e6b9Ef8aD29`, 0.0004 ETH each (bond 10% in mUSDC, first deposit with msg.value, rebalance).
+- Phase 2 broadcast txs (native vaults, in order: create, approve, postBond, firstDeposit, rebalance, twice):
+- create 0xcf32f1cd22401b5c99028de8742a10775d38fa741835d7463ee420433700ceb7
+- approve 0x38df619829310b6496d8f907917c72abb8abbb5d9021cc729d88fb802cefa908
+- postBond 0x2fc39fa13390e281c9e8e50df076f427167ddde1ba23d83ea31d5f5c89546156
+- firstDeposit 0xd78aad35a95f14ab977756c97c2ff2c1bf8e5066f48dbf706fe0eccb3fd98d92
+- rebalance 0x163f8e032339b46afe479ac9db67fc0f2c15369b7e6811e86ac143dc72f9f1b3
+- create 0x69b76cc5ebd8ba432fbdcfe9238051a679e4374108a18f87e88d950060ca41ba
+- approve 0x6abcedade762e4590614161053667d2dd54a0ca9fd89d8b23ff60c5874feefeb
+- postBond 0xd5adce57e6d3ea87584bb7a1e12a6c712ced94ab63937ac459fd3e9143025a67
+- firstDeposit 0x93887f5bd2952b20df246bad493129b0b981784954cc837e7ef5967ad3dc7c16
+- rebalance 0xf3af6634d16da74dccb99795e0f27d01d01d9070c910b08d3817fff9aa6c2872
+- Cost: gas is negligible (about 0.001 gwei on L2); the ETH went into pool depth and vault deposits.
+- Verification: `forge verify-contract <addr> <path>:<Contract> --chain 1301 --verifier blockscout --verifier-url https://unichain-sepolia.blockscout.com/api/ --constructor-args <abi-encoded> --watch` works (the public Blockscout rate limits; retry). Factory verified. Vaults: constructor (manager, key, curator, 2000, 200, 50, 3600). The two data contracts hold raw creation code and are not verifiable as source; `factory.vaultCodeHash()` pins them.
+- Worker/app: `deployment-1301.json` gained a `v7` block. Indexer follows both factories (new cursor `events:<v6>+<v7>`, seeded from the v6 cursor, never past the v7 start block); keeper settles v7 vaults; curator bot manages all four v7 vaults (reads each vault's own pool). No Render env change is needed; the worker must be redeployed so `app/shared` is copied in at build.
+
 ## Deployment history
 
 Moved here from the README (v3/v4/v5 detail and superseded deployments). Full outputs: `script/out/deploy-1301-v*.json`.

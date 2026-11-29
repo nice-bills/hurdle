@@ -151,7 +151,21 @@ Carry alone looks large because it is small money on a small base; the net colum
 
 ## Unichain Sepolia (1301)
 
-**Live (v6, deployed 2026-11-26, block 68869576):**
+**Live v7 (deployed 2026-11-29, block 69105118), next to v6:** native ETH vaults, ERC20 shares, oracle-hook factory. Same hook and mocks as v6; its own factory and a native ETH / mUSDC pool. Full output: `script/out/deploy-1301-v7.json`.
+
+| Contract | Address |
+|---|---|
+| HurdleVaultFactory v7 (allowlist: the v6 hook) | [`0xB4164bc332414dC3842A4D3752Af4218F094Fc30`](https://sepolia.uniscan.xyz/address/0xB4164bc332414dC3842A4D3752Af4218F094Fc30) (verified; code hash `0x7674a39f…25b1bb`) |
+| Vault code data contracts | `0x9B097468BbfC00c34e6E217308510fc7f58F9C64` / `0x633f7c7A4516A035Df2F88C23626318321e9b4A0` |
+| Native ETH / mUSDC pool id | `0x0bb0c4d196734a7b06588992d9bca1b22739207c79e43dff6c20b3d571c41411` (currency0 = address(0), fee 500, spacing 10, v6 hook) |
+| Patient (ETH, ±10%, native) | [`0xDAcde96d06576F46aaD0a4d120Ddf659A92bd0eF`](https://sepolia.uniscan.xyz/address/0xDAcde96d06576F46aaD0a4d120Ddf659A92bd0eF) |
+| Chaser (ETH, ±2%, native) | [`0x1a8aF87967abdB94137Da74030702e6b9Ef8aD29`](https://sepolia.uniscan.xyz/address/0x1a8aF87967abdB94137Da74030702e6b9Ef8aD29) |
+| Patient (mWETH/mUSDC, ±10%, ERC20 shares) | [`0x7854b8dEf4707c7969ABB2070D8E42418d43171f`](https://sepolia.uniscan.xyz/address/0x7854b8dEf4707c7969ABB2070D8E42418d43171f) |
+| Chaser (mWETH/mUSDC, ±2%, ERC20 shares) | [`0x7e8e237f230Eee3AC762A8EbeD1B98B497eF3db9`](https://sepolia.uniscan.xyz/address/0x7e8e237f230Eee3AC762A8EbeD1B98B497eF3db9) |
+
+Native vaults: `firstDeposit` / `deposit` take ETH as `msg.value` (the app sends it); bond, NAV and shares are in mUSDC. Bond 10%, carry 20%, min bond 2%, epoch 1 h, same as v6 Patient / Chaser. Seeded with 0.0004 ETH per native vault, 1 mWETH per ERC20 vault, 0.0205 ETH of full-range depth in the native pool. The keeper's synthetic flow and arbitrage still run on the v6 pool only, so the native pool has no flow yet (par is principal, settles are still hourly).
+
+**v6 (deployed 2026-11-26, block 68869576), still running:**
 
 | Contract | Address |
 |---|---|
@@ -167,7 +181,7 @@ Carry alone looks large because it is small money on a small base; the net colum
 
 Three vaults, created through the factory (`isVault` true); factory deployed at block 68869576. Full output: `script/out/deploy-1301.json`.
 **Token order (same as v5, flipped from v4):** the mocks sort so currency0 is mWETH and currency1 is mUSDC (`wethIs0 = true`). The bond, NAV, par and vault shares are all in token1, so in v5/v6 they are mUSDC (6 decimals); in v4 they were mWETH. The app, worker and keeper read the order from the deployment (no hard-coded order).
-The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for scripted moves) run against v6 (the keeper's arbitrage target tick comes from `keeperTargetTick` in `app/shared/deployment-1301.json`: -196800, the post-move tick). The curator bot only re-centres Patient and Chaser: Reckless is deliberately unmanaged so it gets fired.
+The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for scripted moves) run against v6 and v7 (v7 vaults are listed in `deployment-1301.json` under `v7`; the arbitrage and synthetic flow stay on the v6 pool) (the keeper's arbitrage target tick comes from `keeperTargetTick` in `app/shared/deployment-1301.json`: -196800, the post-move tick). The curator bot only re-centres Patient and Chaser: Reckless is deliberately unmanaged so it gets fired.
 
 **v6 live story (2026-11-26, all UTC, testnet, synthetic flow):**
 - 19:42:58, block 68869750: a scripted swap moved the price by −555 ticks (about −5.4%), to tick −196800 ([tx `0x402b94…`](https://sepolia.uniscan.xyz/tx/0x402b945d81e588353cca92c34cb009ab4defa46b5d9d2c2f52ca48637a3d8974)). The keeper then held spot at that target.
