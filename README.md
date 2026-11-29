@@ -24,7 +24,7 @@ UHI11 Hookathon, theme: Active Management and Curated Liquidity. Pitch and desig
 - **Manipulation-resistant price.** `HurdleHook` (flags `afterInitialize | beforeSwap | beforeDonate`)
   writes a tick accumulator in `beforeSwap`, before the price moves, so same-block manipulation has zero
   weight. All NAV and par valuations use the TWAP, which reverts until the pool has 10 minutes of
-  history. Donations are blocked (they would inflate par). Overhead is ~40k gas on the first swap of each block in steady state (~12k TWAP write + ~28k block-open fee-growth snapshot); later swaps in the same block skip both writes
+  history. Donations are blocked (they would inflate par). Overhead is ~40k gas on the first swap of each block in steady state (~12k TWAP write + ~28k block-open fee-growth snapshot); later swaps in the same block skip both writes (`test_gasSecondSwapInBlockHasNoOverhead`: ~3k gas, state untouched)
   ([research/phase3-twap.md](research/phase3-twap.md)).
 - **Par is fee-capped and wash-proof within a block.** `benchmark(..., elapsed)` credits at most `maxFeeAprBps` APR
   of the epoch's starting NAV in fees (80% on the 0.05% tier it was calibrated on; scaled linearly by the pool's fee tier, see Limits), scaled by the real time elapsed since the epoch started (so a late settlement widens the cap; see Limits), and the vault reads fee growth as of the block's first swap
@@ -40,7 +40,7 @@ UHI11 Hookathon, theme: Active Management and Curated Liquidity. Pitch and desig
 - **Deposits** are in kind, in the first 5 minutes of an epoch (`DEPOSIT_WINDOW`): the curator makes the
   first deposit (`firstDeposit(amount0, amount1, receiver)`, valued at TWAP, shares to `receiver`) to
   start the vault; later ones are `deposit(shares, max0, max1)`, paying exactly what `withdraw(shares)`
-  pays out, so no price is used (`previewDeposit` quotes it, never under). A deposit first re-baselines
+  pays out, so no price is used (`previewDeposit` quotes it, up to uncollected-fee drift: pass 1 bp of slack in `max0`/`max1`; `testFuzz_previewDepositWithinFeeDrift`). A deposit first re-baselines
   par to its block (settling the gap so far, same epoch clock), so a newcomer neither pays for nor
   collects earlier performance. Deposits also need spot, block-open price and TWAP to agree, and no
   unrecouped bond payout (`deficit` ≤ 1 bp of the depositors' NAV), so a newcomer never repays
@@ -70,6 +70,13 @@ UHI11 Hookathon, theme: Active Management and Curated Liquidity. Pitch and desig
   (audit 3, finding A). The curator's own withdrawals neither take nor forgive any `deficit`.
 - **Withdrawals** take the withdrawer's pro-rata share of `deficit` (of depositor shares) with them
   (recouped if ahead of par, forgiven otherwise), so the remaining holders' per-share charge never grows.
+
+**Why a hooked, fresh pool.** Par is only as honest as the fee growth it reads. On a pool without the hook, the only
+source is the live `feeGrowthGlobal`, which anyone can raise inside one block with a wash round trip, so par (and the
+bond payout it drives) is washable; with the hook, the vault reads the block-open snapshot, which same-block swaps cannot
+move (`test_hooklessPoolParIsWashable`). A snapshot has to be written from the pool's first swap, and the TWAP needs the
+pool's whole history, so an existing pool cannot be retrofitted with a hook: the vault runs on a new pool whose only hook
+is `HurdleHook` (the factory enforces it).
 
 ## Results on real swaps
 
@@ -145,6 +152,7 @@ The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for sc
 ```sh
 ./e2e.sh                                       # everything: build/size, all tests + invariants, both replays, par check, UI data, UI smoke (E2E_LIVE=1 adds a read-only testnet check; E2E_APP=1 the dApp smoke)
 forge test                                     # all suites; the replay is skipped without REPLAY_CSV
+HURDLE_SKIP_GAS=1 forge coverage --report summary --ir-minimum   # the gas-budget asserts are skipped (instrumentation inflates gas)
 # replay a real week through the hook + two vaults (30–60 s), check par against the offchain reference, build the UI data
 REPLAY_CSV=data/weeks/2026-10-31.csv REPLAY_OUT=demo/out/range-week.csv forge test --match-contract ReplayTest -vv
 python3 data/par_check.py data/weeks/2026-10-31.csv demo/out/range-week.csv --twap
@@ -156,6 +164,8 @@ cd demo && python3 -m http.server 8000         # open http://localhost:8000/ui/
 Live wallet flow (spends testnet gas, needs the hourly deposit window; not part of `e2e.sh`): fund a throwaway key in a chmod 600 file, then
 `UITEST_KEY_FILE=~/.config/hurdle/uitest.key node app/web/e2e/wallet-flow.mjs` (headless Chromium + injected wallet; mints, swaps, deposits, withdraws on the live dApp; screenshots go to `design/mockups/v2/build/walletflow-<n>.png`).
 
+**Coverage** (`src/`, 2026-11-29, 131 tests): 98.3% lines (473/481) / 73.3% branches (96/131); functions 100%. Per file: hook 97.0% / 83.3%, vault 98.7% / 71.4%, factory 100% / 100%. Uncovered branches are mostly `require` guards and safety early-returns.
+
 ## Limits (known, documented)
 
 - The TWAP ring holds 32 entries written at least 60 s apart (so it spans at least ~31 minutes, more in
@@ -166,15 +176,17 @@ Live wallet flow (spends testnet gas, needs the hourly deposit window; not part 
   valued (at TWAP) and sits idle until the curator rebalances.
 - A withdrawal mid-epoch leaves without that partial epoch's guarantee. If the vault is ahead of par,
   the withdrawn shares first pay their pro-rata share of the pending recoup and carry. Withdrawals
-  never wait on settlement: if settling or the price read reverts, they pay out in kind without it.
+  never wait on settlement: if settling or the price read reverts, they pay out in kind without it (`test_poolAndWithdrawalsSurviveBrokenOracleReads`: every hook read reverting still leaves the pool tradable and withdrawals paying).
 - NAV and par are valued at TWAP, which matters only at settlement and for crystallized carry.
 - Fee-cap residual (wash-fee bound): same-block washing has no effect, but wash swaps spread across blocks can still
   inflate par, and drain the bond, by up to the cap: 80% APR × the real elapsed time on the 0.05% tier, i.e. ≤ 0.91 bp of NAV
   per hour (~22 bp per day). The cap is calibrated on the 0.05% tier but the factory accepts any canonical-hook pool, so
   the vault constructor scales it by fee tier: `maxFeeAprBps = 8_000 × key.fee / 500`, at most 100_000 (1000% APR,
   reached at 6_250 pips). The bound per hour scales the same way: 0.91 bp/h at 0.05%, 5.5 bp/h at 0.3% (measured in
-  `test/FeeCapAttack.t.sol`, which runs on a 0.3% pool), and a vault on a 1% tier or a dynamic-fee pool is held to
-  the 1000% ceiling (~11.4 bp/h). Real fee APR scales with the tier too, so the cap clips real hours no more
+  `test/FeeCapAttack.t.sol`, which runs on a 0.3% pool), and a vault on a 1% tier is held to
+  the 1000% ceiling (~11.4 bp/h). A dynamic-fee pool (fee flag 0x800000) charges no fee at all: the hook never calls
+  `updateDynamicLPFee`, so its LP fee stays 0, fee growth stays 0 and par is principal only, with nothing for wash to
+  inflate (`test_dynamicFeePool_chargesNoFee`); such a pool earns its LPs nothing, so it is not a useful host. Real fee APR scales with the tier too, so the cap clips real hours no more
   often than on 0.05%. It is a per-vault immutable (`maxFeeAprBps()`), so depositors can read it; to pick a
   different calibration, change the base `MAX_FEE_APR_BPS` and the ceiling at deploy time ([research/fee-cap.md](research/fee-cap.md) section 6). The cap is a rate, so settling late does not widen the per-hour exposure and no
   maximum settlement interval is needed (a one-epoch clamp was tried and dropped: a late settle then handed
@@ -182,8 +194,8 @@ Live wallet flow (spends testnet gas, needs the hourly deposit window; not part 
   pays) washing every block drains a 10% bond in ~46 days, down from ~12 days at the old 300% cap; the
   attack test `test/FeeCapAttack.t.sol` measures exactly the cap per epoch.
   Only an idle or out-of-range vault is exposed. An in-range vault is a real LP in the wash: in
-  `test_attack_inRangeVaultIsNotDrained` (same wash, vault re-centred at +-120 ticks) it earns +10.6% of NAV in one
-  epoch against par's uncapped fee credit of 0.063% (168x, its concentration factor), so no shortfall arises and
+  `test_attack_inRangeVaultIsNotDrained` (same wash, vault re-centred at +-120 ticks) it earns +36% of NAV in one
+  epoch against par's uncapped fee credit of 0.44% (~82x, its concentration factor; pinned at >= 50x), so no shortfall arises and
   the bond is untouched. The curator's defence is to stay in range (the live curator bot re-centres); a
   vault left idle or out of range for days is the exposed case.
   80% is ~2x the p99 of par's
@@ -203,7 +215,7 @@ Live wallet flow (spends testnet gas, needs the hourly deposit window; not part 
   miss of a few wei once the bond has drifted below half the floor without a top-up.
 - F2 cross-block residual: rebalances need spot, the block-open price and TWAP within
   `maxTickDeviation` of each other, and the swap is bounded by both bands, so a single block's
-  sandwich costs at most ~50 bp. A price held off-market across a block boundary passes every check, at
+  sandwich costs at most ~50 bp (`test_fourSandwichedRebalancesLoseLessThanBond`: 4 sandwiches of 40 ticks cost ~38-42 bp each, ~160 bp in all, under 4 x 50 bp and under the bond; a fifth rebalance reverts). A price held off-market across a block boundary passes every check, at
   the cost of a block of arbitrage exposure to the attacker.
 - The curator cannot withdraw the bond or bond shares while it manages the vault; only after being fired
   and parked for an epoch (`reclaimBond`).
