@@ -134,7 +134,10 @@ async function run(rows: Row[], dry: boolean) {
 async function report() {
   const from = BigInt(arg("from-block", "0")!);
   for (const [name, v] of [["Patient", dep.patientVault], ["Chaser", dep.chaserVault], ["Reckless", dep.recklessVault]]) {
-    const logs = await client.getContractEvents({ address: v, abi: vaultAbi, eventName: "Settled", fromBlock: from, toBlock: "latest" });
+    const head = await client.getBlockNumber();
+    const logs: any[] = [];
+    for (let a = from; a <= head; a += 1000n) // the RPC caps eth_getLogs at 1000 blocks
+      logs.push(...(await client.getContractEvents({ address: v, abi: vaultAbi, eventName: "Settled", fromBlock: a, toBlock: a + 999n < head ? a + 999n : head })));
     for (const l of logs as any[]) {
       const { nav, bench, take, shortfallPaid, bond } = l.args;
       const blk = await client.getBlock({ blockNumber: l.blockNumber });

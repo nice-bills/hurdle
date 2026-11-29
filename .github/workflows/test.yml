@@ -1,0 +1,30 @@
+name: test
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  forge:
+    runs-on: ubuntu-latest
+    env:
+      HURDLE_SKIP_GAS: "1" # gas-overhead assertions are measured on a normal build, not on CI noise
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Build
+        run: forge build
+      - name: Test (default suite)
+        run: forge test
+      - name: Replay slice (real mainnet swaps, first ~9 hours of the range week)
+        env:
+          REPLAY_CSV: data/ci-slice.csv
+          REPLAY_OUT: demo/out/ci-slice.csv
+        run: |
+          head -n 3001 data/weeks/2026-10-31.csv > data/ci-slice.csv
+          forge test --match-contract ReplayTest -vv
