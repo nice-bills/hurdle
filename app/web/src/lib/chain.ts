@@ -48,6 +48,10 @@ export const BOND_IS_WETH = BOND.symbol === "mWETH";
 export const USDC_TOKEN = WETH_IS_0 ? TOKENS.token1 : TOKENS.token0;
 export const WETH_TOKEN = WETH_IS_0 ? TOKENS.token0 : TOKENS.token1;
 
+/** v7 native ETH / mUSDC pool (currency0 = address(0)); vaults on it take ETH as msg.value. Empty when v7 is not deployed. */
+export const NATIVE_POOL_ID: string = ((deployment as { v7?: { nativePoolId?: string } }).v7?.nativePoolId ?? "").toLowerCase();
+export const isNativeVaultPool = (poolId: string | null | undefined) => Boolean(NATIVE_POOL_ID) && (poolId ?? "").toLowerCase() === NATIVE_POOL_ID;
+
 export const POOL_KEY = {
   currency0: ADDR.token0,
   currency1: ADDR.token1,
@@ -84,12 +88,39 @@ export const LEGACY_POOL: PoolRef = {
   hook: LEGACY.hook as Address,
   wethIs0: same(LEGACY.mWETH, LEGACY.currency0),
 };
-export const poolRefFor = (vault: string): PoolRef => (LEGACY_VAULTS.includes(vault.toLowerCase()) ? LEGACY_POOL : V4_POOL);
+/** v7 (optional): a second factory on the same hook, and vaults on a native ETH / mUSDC pool next to the v6 pool. */
+const V7 = (deployment as { v7?: { factory: string; nativePoolId: string; nativePatientVault: string; nativeChaserVault: string } }).v7;
+export const FACTORIES: Address[] = [ADDR.factory, ...(V7 ? [V7.factory as Address] : [])];
+export const V7_FACTORY = V7?.factory as Address | undefined;
+const NATIVE_VAULTS = V7 ? [V7.nativePatientVault, V7.nativeChaserVault].map((a) => a.toLowerCase()) : [];
+/** ETH is currency0 like mWETH in the v6 pool, so the price orientation (wethIs0) is the same. */
+export const NATIVE_POOL: PoolRef = { poolId: (V7?.nativePoolId ?? POOL_ID) as Hex, hook: ADDR.hook, wethIs0: true };
+export const poolRefFor = (vault: string): PoolRef =>
+  LEGACY_VAULTS.includes(vault.toLowerCase()) ? LEGACY_POOL : NATIVE_VAULTS.includes(vault.toLowerCase()) ? NATIVE_POOL : V4_POOL;
+/** The factory that created `vault` (and answers isVault). */
+export const factoryOf = (vault: string): Address =>
+  LEGACY_VAULTS.includes(vault.toLowerCase()) ? (LEGACY.factory as Address) : V7 && V7Vaults().includes(vault.toLowerCase()) ? (V7.factory as Address) : ADDR.factory;
+function V7Vaults(): string[] {
+  const v = V7 as unknown as Record<string, string> | undefined;
+  return v ? [v.erc20PatientVault, v.erc20ChaserVault, v.nativePatientVault, v.nativeChaserVault].filter(Boolean).map((a) => a.toLowerCase()) : [];
+}
 
 export const KNOWN_LABELS: Record<string, { name: string; note: string }> = {
   [deployment.patientVault.toLowerCase()]: { name: "Patient", note: "±10% wide range, re-centered by the demo bot near its edges" },
   [deployment.chaserVault.toLowerCase()]: { name: "Chaser", note: "±2% range, re-centered by the demo bot" },
   [deployment.recklessVault.toLowerCase()]: { name: "Reckless", note: "±1% range, 2.5% bond, built to get fired" },
+  ...Object.fromEntries(
+    (
+      [
+        ["erc20PatientVault", "Patient (v7)", "±10% range, mWETH/mUSDC, ERC20 shares"],
+        ["erc20ChaserVault", "Chaser (v7)", "±2% range, mWETH/mUSDC, ERC20 shares"],
+        ["nativePatientVault", "Patient (ETH)", "±10% range, native ETH / mUSDC pool: deposit ETH directly"],
+        ["nativeChaserVault", "Chaser (ETH)", "±2% range, native ETH / mUSDC pool: deposit ETH directly"],
+      ] as const
+    )
+      .filter(([k]) => (V7 as unknown as Record<string, string> | undefined)?.[k])
+      .map(([k, name, note]) => [(V7 as unknown as Record<string, string>)[k].toLowerCase(), { name, note }]),
+  ),
   [LEGACY.patientVault.toLowerCase()]: { name: `Patient (${LEGACY_VER})`, note: "±10% range, read-only since v6" },
   [LEGACY.chaserVault.toLowerCase()]: { name: `Chaser (${LEGACY_VER})`, note: "±2% range, read-only since v6" },
   [LEGACY.recklessVault.toLowerCase()]: { name: `Reckless (${LEGACY_VER})`, note: "±1% range, fired on-chain 2026-11-26 15:58 UTC" },

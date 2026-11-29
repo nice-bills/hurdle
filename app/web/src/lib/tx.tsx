@@ -14,7 +14,7 @@ import { IconAlert, IconExternal } from "@/components/icons";
 export type TxPhase = "idle" | "simulating" | "signing" | "pending" | "confirmed" | "failed";
 export type TxState = { phase: TxPhase; label?: string; hash?: `0x${string}`; error?: DecodedError };
 
-export type WriteReq = { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[] };
+export type WriteReq = { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[]; /** msg.value (native ETH vaults) */ value?: bigint };
 
 /** simulate (decodes custom errors before the wallet opens) → sign → wait, with one shared status line. */
 export function useTx() {

@@ -1,5 +1,5 @@
 import type { Address } from "viem";
-import { ADDR, D, KNOWN_LABELS, LEGACY, LEGACY_POOL, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolRefFor, type PoolRef } from "@/lib/chain";
+import { ADDR, FACTORIES, D, KNOWN_LABELS, LEGACY, LEGACY_POOL, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolRefFor, type PoolRef } from "@/lib/chain";
 import { bondToUsd, tickFromUsd, usdPerEthFromSqrt, usdPerEthFromTick } from "@/lib/math";
 import { buildSeries } from "@/lib/series";
 import type { DataSource, KeeperRun, Overview, PoolState, VaultDetail, VaultEvent, VaultSummary } from "@/lib/types";
@@ -47,7 +47,7 @@ async function registry(headBlock: number): Promise<Registry> {
     if (cursor < headBlock - 2) {
       const from = Math.max(cursor + 1, headBlock - 20_000);
       try {
-        const extra = await logsRange([ADDR.factory, ...rows.map((r) => r.address)], from, headBlock);
+        const extra = await logsRange([...FACTORIES, ...rows.map((r) => r.address)], from, headBlock);
         const seen = new Set(events.map((e) => e.tx + ":" + e.logIndex));
         for (const e of extra) if (!seen.has(e.tx + ":" + e.logIndex)) events.push(e);
         for (const e of extra)

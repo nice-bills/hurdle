@@ -1,7 +1,7 @@
 import { createWalletClient, http, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { chain, lc, readSlot0, computePoolId, type Client } from "./chain.js";
-import { deployment, env, erc20Abi, vaultAbi } from "./config.js";
+import { deployment, v7Vaults, env, erc20Abi, vaultAbi } from "./config.js";
 import type { Db } from "./db.js";
 import { bus } from "./bus.js";
 import { makeSender } from "./keeper.js";
@@ -40,7 +40,7 @@ export function planRecenter(tick: number, lo: number, hi: number, spacing: numb
  * Explicit allow-list: the bot manages ONLY Patient and Chaser. Reckless is deliberately unmanaged ("built to get
  * fired") and never recentred, and vaults other people create are never touched. Source: deployment-1301.json.
  */
-export const curatorVaults = (): string[] => [lc(deployment.patientVault), lc(deployment.chaserVault)];
+export const curatorVaults = (): string[] => [lc(deployment.patientVault), lc(deployment.chaserVault), ...v7Vaults()];
 
 /** Optional bot: keeps the curator's own demo vaults centred on spot. Enabled only with CURATOR_PRIVATE_KEY. */
 export function makeCurator(db: Db, client: Client) {
@@ -122,7 +122,11 @@ export function makeCurator(db: Db, client: Client) {
   async function idleBps(v: Hex, nav: bigint, sqrtP: bigint): Promise<number> {
     if (nav === 0n) return 0;
     const [token0, token1, bond] = await Promise.all([read<Hex>(v, vaultAbi, "token0"), read<Hex>(v, vaultAbi, "token1"), read<bigint>(v, vaultAbi, "bond")]);
-    const [b0, b1] = await Promise.all([read<bigint>(token0, erc20Abi, "balanceOf", [v]), read<bigint>(token1, erc20Abi, "balanceOf", [v])]);
+    const native = lc(token0) === "0x0000000000000000000000000000000000000000"; // v7 native ETH vault: token0 is held as ETH
+    const [b0, b1] = await Promise.all([
+      native ? withRetry(() => client.getBalance({ address: v }), "vault eth balance", 4) : read<bigint>(token0, erc20Abi, "balanceOf", [v]),
+      read<bigint>(token1, erc20Abi, "balanceOf", [v]),
+    ]);
     const idle1 = b1 > bond ? b1 - bond : 0n;
     const value0 = (((b0 * sqrtP) >> 96n) * sqrtP) >> 96n; // token0 -> token1 at spot
     return Number(((value0 + idle1) * 10_000n) / nav);
@@ -131,8 +135,11 @@ export function makeCurator(db: Db, client: Client) {
   /** One pass over the managed vaults. `full` = the 10-min pass (may re-centre); otherwise the cheap 60 s pass (deficit repay + pending step 2). */
   async function tickOnce(full: boolean) {
     if (full) state.curatorBalanceWei = await withRetry(() => client.getBalance({ address: account.address }), "balance", 4).catch(() => state.curatorBalanceWei);
-    const slot = await withRetry(() => readSlot0(client, poolId), "slot0", 4);
-    const spot = slot.tick;
+    const slots = new Map<string, Awaited<ReturnType<typeof readSlot0>>>(); // one slot0 read per pool (v6 pool, v7 native pool)
+    const slotOf = async (pid: Hex) => {
+      if (!slots.has(pid)) slots.set(pid, await withRetry(() => readSlot0(client, pid), "slot0", 4));
+      return slots.get(pid)!;
+    };
     const minT = minUsableTick(spacing);
     const maxT = maxUsableTick(spacing);
     const now = Number((await withRetry(() => client.getBlock(), "latest block", 4)).timestamp);
@@ -140,11 +147,13 @@ export function makeCurator(db: Db, client: Client) {
     for (const addr of curatorVaults()) {
       const v = addr as Hex;
       try {
-        const [curator, fired, pos, epochStart, nav, rebalances] = (await withRetry(
-          () => client.multicall({ contracts: ["curator", "fired", "position", "epochStart", "nav", "rebalancesThisEpoch"].map((functionName) => ({ address: v, abi: vaultAbi, functionName })), allowFailure: false }),
+        const [curator, fired, pos, epochStart, nav, rebalances, vaultPool] = (await withRetry(
+          () => client.multicall({ contracts: ["curator", "fired", "position", "epochStart", "nav", "rebalancesThisEpoch", "poolId"].map((functionName) => ({ address: v, abi: vaultAbi, functionName })), allowFailure: false }),
           `curator state ${addr}`,
           4,
-        )) as [Hex, boolean, readonly [number, number, bigint], bigint, bigint, bigint];
+        )) as [Hex, boolean, readonly [number, number, bigint], bigint, bigint, bigint, Hex];
+        const slot = await slotOf(vaultPool);
+        const spot = slot.tick;
         if (fired || lc(curator) !== lc(account.address)) {
           state.outOfRangeSince.delete(lc(addr));
           continue;

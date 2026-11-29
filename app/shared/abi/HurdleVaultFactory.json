@@ -8,9 +8,24 @@
     "internalType": "contract IPoolManager"
    },
    {
-    "name": "_hook",
+    "name": "hooks",
+    "type": "address[]",
+    "internalType": "address[]"
+   },
+   {
+    "name": "_vaultCode0",
     "type": "address",
     "internalType": "address"
+   },
+   {
+    "name": "_vaultCode1",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
+    "name": "_vaultCodeHash",
+    "type": "bytes32",
+    "internalType": "bytes32"
    }
   ],
   "stateMutability": "nonpayable"
@@ -96,6 +111,25 @@
  },
  {
   "type": "function",
+  "name": "isOracleHook",
+  "inputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bool",
+    "internalType": "bool"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "isVault",
   "inputs": [
    {
@@ -127,6 +161,45 @@
   "stateMutability": "view"
  },
  {
+  "type": "function",
+  "name": "vaultCode0",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "vaultCode1",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
+  "name": "vaultCodeHash",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "bytes32",
+    "internalType": "bytes32"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
   "type": "event",
   "name": "VaultCreated",
   "inputs": [
@@ -150,6 +223,11 @@
    }
   ],
   "anonymous": false
+ },
+ {
+  "type": "error",
+  "name": "CreateFailed",
+  "inputs": []
  },
  {
   "type": "error",

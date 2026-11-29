@@ -1,7 +1,7 @@
 import { BaseError, ContractFunctionRevertedError, createWalletClient, decodeAbiParameters, decodeErrorResult, http, formatEther, type Abi, type Hex } from "viem";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { chain, lc, readSlot0, computePoolId, type Client } from "./chain.js";
-import { deployment, env, erc20Abi, hookAbi, swapTestAbi, vaultAbi } from "./config.js";
+import { deployment, v7Vaults, env, erc20Abi, hookAbi, swapTestAbi, vaultAbi } from "./config.js";
 import type { Db } from "./db.js";
 import { bus } from "./bus.js";
 import { state } from "./state.js";
@@ -143,7 +143,7 @@ export function makeSender(
 
 /** Current (v5) vaults: the deployment's three plus any the indexer found from the factory start block. */
 export async function listVaults(db: Db): Promise<string[]> {
-  const set = new Set<string>([lc(deployment.patientVault), lc(deployment.chaserVault), lc(deployment.recklessVault)]);
+  const set = new Set<string>([lc(deployment.patientVault), lc(deployment.chaserVault), lc(deployment.recklessVault), ...v7Vaults()]);
   try {
     for (const r of (await db.query("SELECT address FROM vaults WHERE created_block >= $1", [deployment.factoryStartBlock])).rows) set.add(r.address as string);
   } catch (e) {
