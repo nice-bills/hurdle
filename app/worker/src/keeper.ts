@@ -58,6 +58,7 @@ export interface TxReq {
   abi: Abi;
   functionName: string;
   args?: readonly unknown[];
+  value?: bigint;
 }
 
 export type SendWallet = { writeContract: (req: never) => Promise<Hex> };
@@ -241,13 +242,15 @@ export function makeKeeper(db: Db, client: Client) {
     }
   }
 
-  const swapReq = (zeroForOne: boolean, amount: bigint, limit: bigint) =>
+  const swapReqFor = (k: typeof key, zeroForOne: boolean, amount: bigint, limit: bigint, value?: bigint) =>
     ({
       address: deployment.swapRouter,
       abi: swapTestAbi,
       functionName: "swap",
-      args: [key, { zeroForOne, amountSpecified: amount, sqrtPriceLimitX96: limit }, { takeClaims: false, settleUsingBurn: false }, "0x"],
+      args: [k, { zeroForOne, amountSpecified: amount, sqrtPriceLimitX96: limit }, { takeClaims: false, settleUsingBurn: false }, "0x"],
+      ...(value !== undefined ? { value } : {}),
     }) as TxReq;
+  const swapReq = (zeroForOne: boolean, amount: bigint, limit: bigint) => swapReqFor(key, zeroForOne, amount, limit);
 
   /**
    * Keeper as arbitrageur: park steps and re-centres swap against the pool and leave spot off the market, which
@@ -291,6 +294,104 @@ export function makeKeeper(db: Db, client: Client) {
       await new Promise((r) => setTimeout(r, 1000));
     }
     log("keeper", "swap_up skipped: RPC never showed the down leg");
+  }
+
+
+  /**
+   * v7 native ETH / mUSDC pool (currency0 = ETH): the same synthetic flow and arbitrage as the v6 pool, sized to its depth
+   * (about 0.02 ETH full range plus the vaults' own liquidity). Selling ETH sends msg.value; PoolSwapTest refunds what it does not use.
+   * Own target tick (stored per pool), own action names (`*_native`), and never throws: a native failure must not stop the v6 flow or settling.
+   */
+  const nativeKey = deployment.v7
+    ? ({ currency0: "0x0000000000000000000000000000000000000000", currency1: deployment.mUSDC, fee: deployment.fee, tickSpacing: deployment.tickSpacing, hooks: deployment.hook } as typeof key)
+    : null;
+  const nativePoolId = deployment.v7 ? (deployment.v7.nativePoolId as Hex) : null;
+  const NATIVE_TARGET_KEY = `target_tick:${lc(deployment.hook)}:native`;
+  let nativeTarget: number | null = null;
+  const nativeSize = () => BigInt(Math.round(env.nativeRoundTripEth * 1e6)) * 10n ** 12n; // whole ETH, 6 decimals of precision
+  const nativeArbCap = () => BigInt(Math.round(env.nativeArbMaxEth * 1e6)) * 10n ** 12n;
+
+  async function loadNativeTarget() {
+    if (!nativePoolId) return;
+    if (typeof deployment.keeperTargetTick === "number") nativeTarget = deployment.keeperTargetTick; // the native pool opened at the v6 price
+    else {
+      try {
+        const r = await db.query("SELECT block FROM cursor WHERE name=$1", [NATIVE_TARGET_KEY]);
+        if (r.rows.length) nativeTarget = Number(r.rows[0].block);
+      } catch (e) {
+        log("keeper", `native target tick lookup failed: ${errMsg(e)}`);
+      }
+    }
+    if (nativeTarget === null) {
+      try {
+        nativeTarget = Number(await withRetry(() => client.readContract({ address: deployment.hook, abi: hookAbi, functionName: "consult", args: [nativePoolId, 3600] }), "1h twap native", 3));
+      } catch {
+        nativeTarget = (await withRetry(() => readSlot0(client, nativePoolId), "slot0 native", 4)).tick;
+      }
+    }
+    log("keeper", `native pool target tick ${nativeTarget}`);
+    try {
+      await db.query("INSERT INTO cursor (name, block) VALUES ($2, $1) ON CONFLICT (name) DO UPDATE SET block = EXCLUDED.block", [nativeTarget, NATIVE_TARGET_KEY]);
+    } catch (e) {
+      log("keeper", `native target tick not persisted: ${errMsg(e)}`);
+    }
+  }
+
+  /** ETH the native flow may put into a swap right now: what is above twice the gas floor, never more than `cap`. 0 = skip. */
+  function nativeSpendable(cap: bigint): bigint {
+    const eth = state.keeperBalanceWei;
+    if (eth === null || eth <= MIN_ETH * 2n) return 0n;
+    const room = eth - MIN_ETH * 2n;
+    return room < cap ? room : cap;
+  }
+
+  async function nativeArbitrage() {
+    if (!nativeKey || !nativePoolId) return;
+    if (nativeTarget === null) await loadNativeTarget();
+    if (nativeTarget === null) return;
+    const s0 = await withRetry(() => readSlot0(client, nativePoolId), "slot0 native", 4);
+    const gap = s0.tick - nativeTarget;
+    if (Math.abs(gap) <= env.arbThresholdTicks) return;
+    const step = Math.min(Math.abs(gap), env.arbMaxTicks);
+    const toTick = s0.tick + (gap > 0 ? -step : step);
+    const note = `native spot ${s0.tick} -> ${toTick} (target ${nativeTarget})`;
+    if (gap > 0) {
+      // spot above target: sell ETH (needs msg.value); exact input = the spendable cap, the price limit usually stops it first
+      const value = nativeSpendable(nativeArbCap());
+      if (value === 0n) return;
+      await send("arb_to_target_native", null, swapReqFor(nativeKey, true, -value, getSqrtPriceAtTick(toTick), value), note);
+    } else {
+      await send("arb_to_target_native", null, swapReqFor(nativeKey, false, -(10n ** 30n), getSqrtPriceAtTick(toTick)), note);
+    }
+  }
+
+  async function nativeRoundTrip() {
+    if (!nativeKey || !nativePoolId) return;
+    const size = nativeSpendable(nativeSize());
+    if (size < nativeSize() / 4n) return; // not enough ETH above the gas floor for a meaningful leg
+    const s0 = await withRetry(() => readSlot0(client, nativePoolId), "slot0 native", 4);
+    const down = await send("swap_down_native", null, swapReqFor(nativeKey, true, -size, getSqrtPriceAtTick(s0.tick - env.roundTripTicks), size), `native from tick ${s0.tick}`);
+    if (!down) return;
+    for (let i = 0; i < 15; i++) {
+      const s1 = await withRetry(() => readSlot0(client, nativePoolId), "slot0 native", 4);
+      if (s1.sqrtPriceX96 < s0.sqrtPriceX96) {
+        await send("swap_up_native", null, swapReqFor(nativeKey, false, -(10n ** 30n), s0.sqrtPriceX96), `native back to sqrtPrice ${s0.sqrtPriceX96}`);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    log("keeper", "swap_up_native skipped: RPC never showed the down leg");
+  }
+
+  /** Native flow, isolated: any error is logged and swallowed. */
+  async function nativeFlow(roundTrip: boolean) {
+    if (!nativeKey) return;
+    try {
+      await nativeArbitrage();
+      if (roundTrip) await nativeRoundTrip();
+    } catch (e) {
+      log("keeper", `native flow error (continuing): ${errMsg(e)}`);
+    }
   }
 
   const vaultList = () => listVaults(db);
@@ -340,10 +441,14 @@ export function makeKeeper(db: Db, client: Client) {
     if (await ensureMocks()) {
       await arbitrage();
       await roundTrip();
+      await nativeFlow(true);
     }
     await maintainVaults();
     // park steps and settlements just moved spot: bring it back now, not ten minutes later
-    if (await ensureMocks()) await arbitrage();
+    if (await ensureMocks()) {
+      await arbitrage();
+      await nativeFlow(false);
+    }
     await refreshBalance();
     state.lastKeeperRunAt = Date.now();
   }

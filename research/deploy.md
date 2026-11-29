@@ -171,6 +171,8 @@ Script: `script/DeployV7.s.sol` (`PHASE=1`, then `PHASE=2` once the native pool 
 - rebalance 0xf3af6634d16da74dccb99795e0f27d01d01d9070c910b08d3817fff9aa6c2872
 - Cost: gas is negligible (about 0.001 gwei on L2); the ETH went into pool depth and vault deposits.
 - Verification: `forge verify-contract <addr> <path>:<Contract> --chain 1301 --verifier blockscout --verifier-url https://unichain-sepolia.blockscout.com/api/ --constructor-args <abi-encoded> --watch` works (the public Blockscout rate limits; retry). Factory verified. Vaults: constructor (manager, key, curator, 2000, 200, 50, 3600). The two data contracts hold raw creation code and are not verifiable as source; `factory.vaultCodeHash()` pins them.
+- First live v7 settle (2026-11-29 14:07 UTC, block 69108834): the Render keeper (`0xC76a…`) settled the ERC20 Patient v7 vault, tx `0xf3715c7195cbaf724e23c098d10c2f0582c7e6d31abb7330d42b68b56dd89efc`. Native vaults settle from 14:18 UTC.
+- Known warning: the curator bot logs `RebalanceIncomplete` skips (idle above 200 bps after a rebalance) on the tiny v7 vaults; not a failure, deposits are 0.0004 ETH / ~1 mWETH.
 - Worker/app: `deployment-1301.json` gained a `v7` block. Indexer follows both factories (new cursor `events:<v6>+<v7>`, seeded from the v6 cursor, never past the v7 start block); keeper settles v7 vaults; curator bot manages all four v7 vaults (reads each vault's own pool). No Render env change is needed; the worker must be redeployed so `app/shared` is copied in at build.
 
 ## Deployment history

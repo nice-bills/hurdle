@@ -163,7 +163,7 @@ Carry alone looks large because it is small money on a small base; the net colum
 | Patient (mWETH/mUSDC, ±10%, ERC20 shares) | [`0x7854b8dEf4707c7969ABB2070D8E42418d43171f`](https://sepolia.uniscan.xyz/address/0x7854b8dEf4707c7969ABB2070D8E42418d43171f) |
 | Chaser (mWETH/mUSDC, ±2%, ERC20 shares) | [`0x7e8e237f230Eee3AC762A8EbeD1B98B497eF3db9`](https://sepolia.uniscan.xyz/address/0x7e8e237f230Eee3AC762A8EbeD1B98B497eF3db9) |
 
-Native vaults: `firstDeposit` / `deposit` take ETH as `msg.value` (the app sends it); bond, NAV and shares are in mUSDC. Bond 10%, carry 20%, min bond 2%, epoch 1 h, same as v6 Patient / Chaser. Seeded with 0.0004 ETH per native vault, 1 mWETH per ERC20 vault, 0.0205 ETH of full-range depth in the native pool. The keeper's synthetic flow and arbitrage still run on the v6 pool only, so the native pool has no flow yet (par is principal, settles are still hourly).
+Native vaults: `firstDeposit` / `deposit` take ETH as `msg.value` (the app sends it); bond, NAV and shares are in mUSDC. Bond 10%, carry 20%, min bond 2%, epoch 1 h, same as v6 Patient / Chaser. Seeded with 0.0004 ETH per native vault, 1 mWETH per ERC20 vault, 0.0205 ETH of full-range depth in the native pool. First live v7 settle: [`0xf3715c71…`](https://sepolia.uniscan.xyz/tx/0xf3715c7195cbaf724e23c098d10c2f0582c7e6d31abb7330d42b68b56dd89efc) (keeper, ERC20 Patient v7, 2026-11-29 14:07 UTC). The keeper's synthetic flow and arbitrage still run on the v6 pool only, so the native pool has no flow yet (par is principal, settles are still hourly).
 
 **v6 (deployed 2026-11-26, block 68869576), still running:**
 

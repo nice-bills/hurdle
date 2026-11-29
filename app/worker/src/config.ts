@@ -102,6 +102,10 @@ export const env = {
   roundTripWeth: num(process.env.ROUNDTRIP_WETH, 2),
   /** Price limit of the round trip's first leg, in ticks from spot (must be wide enough to fill roundTripWeth). */
   roundTripTicks: num(process.env.ROUNDTRIP_TICKS, 25),
+  /** Native ETH/mUSDC pool (v7): size of each round trip's first leg in whole ETH (pool depth is about 0.02 ETH). */
+  nativeRoundTripEth: num(process.env.NATIVE_ROUNDTRIP_ETH, 0.0005),
+  /** Native pool: most ETH one arbitrage sell may put in (the price limit usually stops it first). */
+  nativeArbMaxEth: num(process.env.NATIVE_ARB_MAX_ETH, 0.003),
   /** Wallets under this many ETH are flagged lowBalance in /healthz. */
   lowBalanceWei: BigInt(process.env.LOW_BALANCE_WEI ?? "2000000000000000"), // 0.002 ETH
 };
