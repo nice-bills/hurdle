@@ -40,6 +40,8 @@ export interface Deployment {
     nativePatientVault: Address;
     nativeChaserVault: Address;
   };
+  /** ParHistory (par as a public oracle): the keeper checkpoints the v6 and native pools through pokeMany. Optional. */
+  parHistory?: Address;
   /** Earlier deployment (v5), read-only: the worker never keeps it. */
   legacy?: { factory: Address; patientVault: Address; chaserVault: Address; recklessVault?: Address; factoryStartBlock: number };
   mUSDC: Address;
@@ -64,6 +66,7 @@ const abi = (n: string) => JSON.parse(readFileSync(join(SHARED, "abi", `${n}.jso
 export const vaultAbi = abi("HurdleVault");
 export const factoryAbi = abi("HurdleVaultFactory");
 export const hookAbi = abi("HurdleHook");
+export const parHistoryAbi = abi("ParHistory");
 export const swapTestAbi = abi("PoolSwapTest");
 export const erc20Abi = abi("MockERC20");
 
