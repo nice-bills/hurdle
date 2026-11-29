@@ -96,7 +96,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     int24 public immutable maxTickDeviation;
     /// Epoch length. settle() is gated by it; deposit/withdraw settle only once it has elapsed.
     uint32 public immutable epochSeconds;
-    /// currency0 is native ETH (token0 is then address(0): balances are read from address(this).balance).
+    /// currency0 is native ETH (token0 is then address(0), which tells integrators the vault is native: balances are read from address(this).balance).
     bool private immutable _native;
     IERC20Minimal public immutable token0;
     IERC20Minimal public immutable token1;
@@ -133,6 +133,8 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     uint64 public epochStart;
     uint64 public firedAt;
     uint256 public rebalancesThisEpoch;
+    /// ERC20 allowances (declared last: earlier slots keep their layout).
+    mapping(address => mapping(address => uint256)) public allowance;
 
     error PriceDeviation();
     error EpochNotOver();
@@ -209,6 +211,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         _holdExcessEth(amount0);
         balanceOf[receiver] += shares;
         totalSupply = DEAD_SHARES + shares;
+        emit Transfer(address(0), receiver, shares);
         (uint256 fg0, uint256 fg1) = oracle.referenceFeeGrowth(poolId);
         _resetStart(sqrtP, fg0, fg1, navAt(sqrtP));
         _newEpoch();
@@ -263,6 +266,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         start.nav = FullMath.mulDiv(start.nav, supply + shares, supply);
         balanceOf[msg.sender] += shares;
         totalSupply = supply + shares;
+        emit Transfer(address(0), msg.sender, shares);
         // A fired vault is parked passive (it is par), so it needs no bond behind new deposits.
         if (!fired && _belowFloor()) revert CapacityExceeded();
         emit Deposited(msg.sender, amount0, amount1, shares);
@@ -296,6 +300,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         deficit = deficitBefore - owedDeficit;
         uint256 supply = totalSupply;
         balanceOf[msg.sender] -= burn;
+        emit Transfer(msg.sender, address(0), burn);
 
         amount0 = FullMath.mulDiv(_idle0(), burn, supply);
         amount1 = FullMath.mulDiv(_idle1(), burn, supply);
@@ -350,6 +355,52 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         if (msg.sender != address(this)) revert OnlySelf();
         (int24 lo, int24 hi) = _fullRange();
         _redeploy(lo, hi);
+    }
+
+    // ---------------------------------------------------------------------
+    // Shares (ERC20)
+    // ---------------------------------------------------------------------
+
+    function name() external pure returns (string memory) {
+        return "Hurdle Vault Share";
+    }
+
+    function symbol() external pure returns (string memory) {
+        return "hvSHARE";
+    }
+
+    function decimals() external pure returns (uint8) {
+        return 18;
+    }
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        emit Approval(msg.sender, spender, amount);
+        return true;
+    }
+
+    function transfer(address to, uint256 amount) external returns (bool) {
+        _transfer(msg.sender, to, amount);
+        return true;
+    }
+
+    function transferFrom(address from, address to, uint256 amount) external returns (bool) {
+        uint256 a = allowance[from][msg.sender];
+        if (a != type(uint256).max) allowance[from][msg.sender] = a - amount;
+        _transfer(from, to, amount);
+        return true;
+    }
+
+    /// Depositor-to-depositor only. `deficit` and the carry/recoup formulas are per depositor share (aggregate
+    /// over `totalSupply - _excluded()`), and a move between non-curator holders changes neither the supply nor
+    /// the excluded shares, so every accounting identity is untouched. The curator can neither send (its free
+    /// shares are bond-like: moving them would change `_excluded()` and the deficit share) nor receive (it
+    /// could not then be diluted by its own shares' carry). Locked bond shares are not balances at all.
+    function _transfer(address from, address to, uint256 amount) private {
+        if (from == curator || to == curator || to == address(0)) revert NotTransferable();
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+        emit Transfer(from, to, amount);
     }
 
     // ---------------------------------------------------------------------
@@ -710,10 +761,6 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
 
     /// True when currency0 is native ETH (one immutable read, shared by every caller).
     function _isNative() private view returns (bool) {
-        return _native;
-    }
-
-    function native() external view returns (bool) {
         return _native;
     }
 

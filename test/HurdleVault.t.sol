@@ -565,8 +565,8 @@ contract HurdleVaultTest is VaultFixture {
         PoolKey memory native = key;
         native.currency0 = Currency.wrap(address(0));
         // Native ETH as currency0 is supported (see HurdleVaultNative.t.sol); the flag only reflects the key.
-        assertTrue(new HurdleVault(manager, native, CURATOR, 2000, 200, 50, 600).native());
-        assertFalse(new HurdleVault(manager, key, CURATOR, 2000, 200, 50, 600).native());
+        assertEq(address(new HurdleVault(manager, native, CURATOR, 2000, 200, 50, 600).token0()), address(0));
+        assertTrue(address(new HurdleVault(manager, key, CURATOR, 2000, 200, 50, 600).token0()) != address(0));
     }
 
     /// An ERC20 vault never takes ETH: not with a deposit, not as a plain transfer.

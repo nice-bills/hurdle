@@ -16,7 +16,12 @@ interface IHurdleVault {
     event SettlerPaid(address indexed settler, uint256 shares);
     event BondReclaimed(uint256 bondTokens, uint256 bondShares);
 
+    event Transfer(address indexed from, address indexed to, uint256 value);
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
     error NotCurator();
+    /// Shares move between depositors only: never from or to the curator or address(0).
+    error NotTransferable();
     error CuratorFired();
     error ZeroShares();
 
@@ -40,5 +45,9 @@ interface IHurdleVault {
     function bond() external view returns (uint256);
     function totalSupply() external view returns (uint256);
     function balanceOf(address) external view returns (uint256);
+    function allowance(address owner, address spender) external view returns (uint256);
+    function approve(address spender, uint256 amount) external returns (bool);
+    function transfer(address to, uint256 amount) external returns (bool);
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
     function position() external view returns (int24 tickLower, int24 tickUpper, uint128 liquidity);
 }

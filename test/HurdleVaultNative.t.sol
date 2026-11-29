@@ -260,7 +260,7 @@ contract HurdleVaultNativeTest is Test, Deployers {
 
     function test_nativePoolIsAccepted() public {
         vault = new HurdleVault(manager, key, CURATOR, 2000, 200, 50, 600);
-        assertTrue(vault.native());
+        assertTrue(address(vault.token0()) == address(0));
         assertEq(address(vault.token0()), address(0));
         assertEq(address(vault.token1()), address(usd));
     }
@@ -278,7 +278,7 @@ contract HurdleVaultNativeTest is Test, Deployers {
         vm.prank(CURATOR);
         vault = f.create(key, 2000, 200, 50, 600);
         assertTrue(f.isVault(address(vault)));
-        assertTrue(vault.native());
+        assertTrue(address(vault.token0()) == address(0));
         assertEq(vault.curator(), CURATOR);
     }
 
