@@ -37,9 +37,9 @@ contract Keeper is Script {
             hooks: IHooks(vm.parseJsonAddress(json, ".hook"))
         });
         HurdleVault[3] memory vaults = [
-            HurdleVault(vm.parseJsonAddress(json, ".patientVault")),
-            HurdleVault(vm.parseJsonAddress(json, ".chaserVault")),
-            HurdleVault(vm.parseJsonAddress(json, ".recklessVault"))
+            HurdleVault(payable(vm.parseJsonAddress(json, ".patientVault"))),
+            HurdleVault(payable(vm.parseJsonAddress(json, ".chaserVault"))),
+            HurdleVault(payable(vm.parseJsonAddress(json, ".recklessVault")))
         ];
 
         vm.startBroadcast(vm.envUint("PRIVATE_KEY"));

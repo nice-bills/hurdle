@@ -401,6 +401,54 @@ contract Handler {
         _after(s, KIND_RECLAIM, ok);
     }
 
+    // ---- v7: transferable shares ------------------------------------------
+    uint256 public ghostTransferOk;
+    uint256 public ghostTransferViolations; // a transfer changed supply, excluded shares, deficit or bond; or a curator move succeeded
+
+    /// Depositor-to-depositor share transfer (a user to another user or a keeper). Nothing the accounting
+    /// depends on may move: supply, bond shares, curator shares, deficit, bond tokens, start.nav.
+    function transferShares(uint256 fromSeed, uint256 toSeed, uint256 amountSeed) external {
+        address from = users[fromSeed % 3];
+        address to = toSeed % 4 == 3 ? keepers[toSeed % 3] : users[toSeed % 3];
+        uint256 bal = vault.balanceOf(from);
+        if (bal == 0) return;
+        uint256 amount = _bound(amountSeed, 0, bal);
+        uint256 t = vault.totalSupply();
+        uint256 b = vault.bondShares();
+        uint256 c = vault.balanceOf(curator);
+        uint256 d = vault.deficit();
+        uint256 bond = vault.bond();
+        (,,,, uint256 nav0) = vault.start();
+        uint256 pairBefore = from == to ? 0 : bal + vault.balanceOf(to);
+        vm.prank(from);
+        try vault.transfer(to, amount) {
+            ghostTransferOk++;
+            (,,,, uint256 nav1) = vault.start();
+            if (
+                vault.totalSupply() != t || vault.bondShares() != b || vault.balanceOf(curator) != c
+                    || vault.deficit() != d || vault.bond() != bond || nav1 != nav0
+                    || (from != to && vault.balanceOf(from) + vault.balanceOf(to) != pairBefore)
+            ) ghostTransferViolations++;
+            // a keeper that received shares must be summed by sumShares
+            if (!isSeen[to] && !_isUser(to)) {
+                isSeen[to] = true;
+                seenHolders.push(to);
+            }
+        } catch {
+            ghostTransferViolations++; // a transfer between two non-curator holders must not revert
+        }
+    }
+
+    /// Any share movement from or to the curator must revert (it would change the excluded shares).
+    function transferCurator(uint256 userSeed, uint256 amountSeed, bool fromCurator) external {
+        address user = users[userSeed % 3];
+        uint256 amount = _bound(amountSeed, 0, vault.balanceOf(fromCurator ? curator : user));
+        vm.prank(fromCurator ? curator : user);
+        try vault.transfer(fromCurator ? user : curator, amount) {
+            ghostTransferViolations++;
+        } catch {}
+    }
+
     // ---------------------------------------------------------------------
     // views for the invariant suite
     // ---------------------------------------------------------------------

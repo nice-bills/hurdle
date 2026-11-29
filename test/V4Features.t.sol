@@ -221,7 +221,8 @@ contract V4Features is VaultFixture {
         assertEq(_vaultWithFee(100).maxFeeAprBps(), 1_600, "0.01%");
         assertEq(_vaultWithFee(3000).maxFeeAprBps(), 48_000, "0.3%");
         assertEq(_vaultWithFee(10_000).maxFeeAprBps(), 100_000, "1% hits the ceiling (160_000 -> 100_000)");
-        assertEq(_vaultWithFee(0x800000).maxFeeAprBps(), 100_000, "dynamic-fee flag cannot lift the ceiling");
+        vm.expectRevert(bytes("DYNFEE")); // the live HurdleHook declares no cap fee, so it cannot back a dynamic-fee vault
+        _vaultWithFee(0x800000);
         // benchmark() uses the vault's own cap
         uint160 s = TickMath.getSqrtPriceAtTick(0);
         uint256 nav0 = 100e18;

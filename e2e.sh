@@ -36,11 +36,16 @@ size=$(grep -E '^\| *HurdleVault *\|' "$SCRATCH/build.txt" | head -1 | awk -F'|'
 [ -n "$size" ] || die "could not find HurdleVault in forge build --sizes output"
 echo "HurdleVault runtime size: $size bytes (limit 24576)"
 [ "$size" -lt 24576 ] || die "HurdleVault runtime $size >= 24576"
-# the factory embeds the vault's creation code and is deployed too: EIP-170 applies to its runtime as well
-fsize=$(grep -E '^\| *HurdleVaultFactory *\|' "$SCRATCH/build.txt" | head -1 | awk -F'|' '{gsub(/[ ,]/,"",$3); print $3}')
-[ -n "$fsize" ] || die "could not find HurdleVaultFactory in forge build --sizes output"
-echo "HurdleVaultFactory runtime size: $fsize bytes (limit 24576)"
-[ "$fsize" -lt 24576 ] || die "HurdleVaultFactory runtime $fsize >= 24576"
+# v7: the factory no longer embeds the vault code; it reads it from two data contracts (HurdleVaultCode).
+# Every deployed contract must fit EIP-170 (runtime) and EIP-3860 (initcode 49152).
+for c in HurdleVaultFactory HurdleVaultCode; do
+  row=$(grep -E "^\| *$c *\|" "$SCRATCH/build.txt" | head -1)
+  [ -n "$row" ] || die "could not find $c in forge build --sizes output"
+  rt=$(echo "$row" | awk -F'|' '{gsub(/[ ,]/,"",$3); print $3}'); ic=$(echo "$row" | awk -F'|' '{gsub(/[ ,]/,"",$4); print $4}')
+  echo "$c runtime $rt bytes (limit 24576), initcode $ic bytes (limit 49152)"
+  [ "$rt" -lt 24576 ] || die "$c runtime $rt >= 24576"
+  [ "$ic" -lt 49152 ] || die "$c initcode $ic >= 49152"
+done
 pass
 fi
 

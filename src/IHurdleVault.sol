@@ -16,14 +16,19 @@ interface IHurdleVault {
     event SettlerPaid(address indexed settler, uint256 shares);
     event BondReclaimed(uint256 bondTokens, uint256 bondShares);
 
+    event Transfer(address indexed from, address indexed to, uint256 value);
+    event Approval(address indexed owner, address indexed spender, uint256 value);
+
     error NotCurator();
+    /// Shares move between depositors only: never from or to the curator or address(0).
+    error NotTransferable();
     error CuratorFired();
     error ZeroShares();
 
     /// First deposit only, curator-only, shares to `receiver` (TWAP-valued, idle).
-    function firstDeposit(uint256 amount0, uint256 amount1, address receiver) external returns (uint256 shares);
+    function firstDeposit(uint256 amount0, uint256 amount1, address receiver) external payable returns (uint256 shares);
     /// In kind, within DEPOSIT_WINDOW of an epoch settlement: pays what withdraw(shares) would pay, rounded up.
-    function deposit(uint256 shares, uint256 max0, uint256 max1) external returns (uint256 amount0, uint256 amount1);
+    function deposit(uint256 shares, uint256 max0, uint256 max1) external payable returns (uint256 amount0, uint256 amount1);
     function withdraw(uint256 shares) external returns (uint256 amount0, uint256 amount1);
     function postBond(uint256 amount1) external;
     function rebalance(int24 tickLower, int24 tickUpper) external;
@@ -40,5 +45,9 @@ interface IHurdleVault {
     function bond() external view returns (uint256);
     function totalSupply() external view returns (uint256);
     function balanceOf(address) external view returns (uint256);
+    function allowance(address owner, address spender) external view returns (uint256);
+    function approve(address spender, uint256 amount) external returns (bool);
+    function transfer(address to, uint256 amount) external returns (bool);
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
     function position() external view returns (int24 tickLower, int24 tickUpper, uint128 liquidity);
 }
