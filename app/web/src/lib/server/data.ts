@@ -12,13 +12,29 @@ type Registry = {
   events: VaultEvent[];
 };
 
-const memo = new Map<string, { at: number; p: Promise<unknown> }>();
+const memo = new Map<string, { at: number; p: Promise<unknown>; val?: unknown; has?: boolean; refreshing?: boolean }>();
+/**
+ * In-process cache with stale-while-revalidate: within `ttlMs` the cached promise is returned; after that, the last good
+ * value is returned at once while one background refresh runs, so a visitor never waits on a full chain read once the
+ * server has answered once. Failures keep the last good value.
+ */
 function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T> {
   const hit = memo.get(key);
   if (hit && Date.now() - hit.at < ttlMs) return hit.p as Promise<T>;
+  if (hit?.has) {
+    if (!hit.refreshing) {
+      hit.refreshing = true;
+      fn().then(
+        (v) => memo.set(key, { at: Date.now(), p: Promise.resolve(v), val: v, has: true }),
+        () => { hit.refreshing = false; },
+      );
+    }
+    return Promise.resolve(hit.val as T);
+  }
   const p = fn();
-  memo.set(key, { at: Date.now(), p });
-  p.catch(() => memo.delete(key));
+  const entry: { at: number; p: Promise<unknown>; val?: unknown; has?: boolean } = { at: Date.now(), p };
+  memo.set(key, entry);
+  p.then((v) => { entry.val = v; entry.has = true; }, () => { if (memo.get(key) === entry) memo.delete(key); });
   return p;
 }
 
