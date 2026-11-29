@@ -184,7 +184,7 @@ function FieldStill({ front, back, k, size }: { front: string; back: string; k: 
     const img = ctx.createImageData(W, H);
     const [fr, fg, fb, fa] = parse(front), [br, bg, bb] = parse(back);
     const on = [br + (fr - br) * fa, bg + (fg - bg) * fa, bb + (fb - bb) * fa];
-    const sc = (1.15 - kq * 0.45) * 3.2 / Math.max(W, H); // warp scale, tighter under pressure
+    const sc = (1.15 - kq * 0.45) * 7.5 / Math.max(W, H); // warp scale, tighter under pressure
     const rot = (kq * 35 * Math.PI) / 180, cr = Math.cos(rot), sr = Math.sin(rot);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const ux = (x - W / 2) * sc, uy = (y - H / 2) * sc;
