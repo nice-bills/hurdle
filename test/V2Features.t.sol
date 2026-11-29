@@ -15,6 +15,7 @@ import {Currency} from "v4-core/src/types/Currency.sol";
 import {HurdleHook} from "../src/HurdleHook.sol";
 import {HurdleVault} from "../src/HurdleVault.sol";
 import {HurdleVaultFactory} from "../src/HurdleVaultFactory.sol";
+import {HurdleVaultCode} from "../src/HurdleVaultCode.sol";
 import {VaultFixture} from "./VaultFixture.sol";
 
 /// Tests for the deposit window, re-baselining deposits, the factory, reclaimBond and the previews.
@@ -264,7 +265,7 @@ contract V2Features is VaultFixture {
     /// Proves: the factory pins the hook, records its vaults and makes the caller the curator; a vault
     /// deployed directly is not registered.
     function test_factory() public {
-        HurdleVaultFactory f = new HurdleVaultFactory(manager, address(hook));
+        HurdleVaultFactory f = new HurdleVaultFactory(manager, address(hook), HurdleVaultCode.deploy());
         PoolKey memory bad = key;
         bad.hooks = IHooks(address(0xBEEF));
         vm.prank(CURATOR);

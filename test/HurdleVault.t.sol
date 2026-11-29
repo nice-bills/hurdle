@@ -564,8 +564,24 @@ contract HurdleVaultTest is VaultFixture {
         new HurdleVault(manager, key, CURATOR, 2000, 200, 50, 599);
         PoolKey memory native = key;
         native.currency0 = Currency.wrap(address(0));
-        vm.expectRevert(bytes("NATIVE"));
-        new HurdleVault(manager, native, CURATOR, 2000, 200, 50, 600);
+        // Native ETH as currency0 is supported (see HurdleVaultNative.t.sol); the flag only reflects the key.
+        assertTrue(new HurdleVault(manager, native, CURATOR, 2000, 200, 50, 600).native());
+        assertFalse(new HurdleVault(manager, key, CURATOR, 2000, 200, 50, 600).native());
+    }
+
+    /// An ERC20 vault never takes ETH: not with a deposit, not as a plain transfer.
+    function test_erc20VaultRejectsEth() public {
+        vault = _newVault(1e18);
+        vm.deal(address(this), 3);
+        vm.deal(CURATOR, 3);
+        vm.expectRevert(HurdleVault.EthMismatch.selector);
+        vault.deposit{value: 1}(1e18, 11e18, 11e18);
+        vm.prank(CURATOR);
+        vm.expectRevert(HurdleVault.EthMismatch.selector);
+        vault.firstDeposit{value: 1}(1, 1, ALICE);
+        (bool ok,) = address(vault).call{value: 1}("");
+        assertFalse(ok);
+        assertEq(address(vault).balance, 0);
     }
 
     /// F3: the benchmark's fee credit is capped at MAX_FEE_APR_BPS of the starting NAV.

@@ -21,9 +21,9 @@ interface IHurdleVault {
     error ZeroShares();
 
     /// First deposit only, curator-only, shares to `receiver` (TWAP-valued, idle).
-    function firstDeposit(uint256 amount0, uint256 amount1, address receiver) external returns (uint256 shares);
+    function firstDeposit(uint256 amount0, uint256 amount1, address receiver) external payable returns (uint256 shares);
     /// In kind, within DEPOSIT_WINDOW of an epoch settlement: pays what withdraw(shares) would pay, rounded up.
-    function deposit(uint256 shares, uint256 max0, uint256 max1) external returns (uint256 amount0, uint256 amount1);
+    function deposit(uint256 shares, uint256 max0, uint256 max1) external payable returns (uint256 amount0, uint256 amount1);
     function withdraw(uint256 shares) external returns (uint256 amount0, uint256 amount1);
     function postBond(uint256 amount1) external;
     function rebalance(int24 tickLower, int24 tickUpper) external;
