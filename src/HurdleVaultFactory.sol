@@ -8,14 +8,16 @@ import {HurdleVault} from "./HurdleVault.sol";
 /// Deploys HurdleVaults only on pools whose hook is the canonical HurdleHook, so the vault's oracle
 /// (the pool's hook) is pinned onchain: a depositor checks `isVault(vault)` instead of the hook by hand.
 ///
-/// The vault's creation code lives in a separate data contract (`vaultCode`, deployed once with
+/// The vault's creation code lives in two separate data contracts (`vaultCode0/1`, deployed once with
 /// `HurdleVaultCode.deploy()`, immutable here) instead of being embedded in this factory: the vault with native-ETH
 /// support is too close to the EIP-170 limit to be embedded in a second contract. Anyone can compare
-/// `vaultCode.code` with the published vault creation bytecode.
+/// `vaultCode0.code ++ vaultCode1.code` with the published vault creation bytecode.
 contract HurdleVaultFactory {
     IPoolManager public immutable manager;
     address public immutable hook;
-    address public immutable vaultCode;
+    /// The vault's creation code, in two data contracts (it exceeds one contract's 24,576 bytes): code0 ++ code1.
+    address public immutable vaultCode0;
+    address public immutable vaultCode1;
     mapping(address => bool) public isVault;
 
     event VaultCreated(address indexed vault, address indexed curator, bytes32 indexed poolId);
@@ -23,10 +25,11 @@ contract HurdleVaultFactory {
     error WrongHook();
     error CreateFailed();
 
-    constructor(IPoolManager _manager, address _hook, address _vaultCode) {
+    constructor(IPoolManager _manager, address _hook, address _vaultCode0, address _vaultCode1) {
         manager = _manager;
         hook = _hook;
-        vaultCode = _vaultCode;
+        vaultCode0 = _vaultCode0;
+        vaultCode1 = _vaultCode1;
     }
 
     /// The caller becomes the vault's curator.
@@ -36,7 +39,9 @@ contract HurdleVaultFactory {
     {
         if (address(key.hooks) != hook) revert WrongHook();
         bytes memory init = bytes.concat(
-            vaultCode.code, abi.encode(manager, key, msg.sender, carryBps, minBondBps, maxTickDeviation, epochSeconds)
+            vaultCode0.code,
+            vaultCode1.code,
+            abi.encode(manager, key, msg.sender, carryBps, minBondBps, maxTickDeviation, epochSeconds)
         );
         address v;
         assembly ("memory-safe") {

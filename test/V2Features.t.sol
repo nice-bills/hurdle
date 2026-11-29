@@ -265,7 +265,8 @@ contract V2Features is VaultFixture {
     /// Proves: the factory pins the hook, records its vaults and makes the caller the curator; a vault
     /// deployed directly is not registered.
     function test_factory() public {
-        HurdleVaultFactory f = new HurdleVaultFactory(manager, address(hook), HurdleVaultCode.deploy());
+        (address k0, address k1) = HurdleVaultCode.deploy();
+        HurdleVaultFactory f = new HurdleVaultFactory(manager, address(hook), k0, k1);
         PoolKey memory bad = key;
         bad.hooks = IHooks(address(0xBEEF));
         vm.prank(CURATOR);

@@ -814,50 +814,96 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         }
     }
 
+    /// One PoolManager unlock: remove the old position, swap to the new range's ratio, add the new
+    /// position. The three deltas net inside the manager (flash accounting); only the final balance of
+    /// each currency is settled or taken, so a rebalance moves at most one transfer per token.
     function _redeploy(int24 tickLower, int24 tickUpper) private {
         int24 twap = _checkedRebalanceTick(!fired);
-        if (_liquidity > 0) _modify(_tickLower, _tickUpper, -int256(uint256(_liquidity)));
-        _swapToRatio(TickMath.getSqrtPriceAtTick(tickLower), TickMath.getSqrtPriceAtTick(tickUpper), twap);
-        (uint160 spot,,,) = manager.getSlot0(poolId);
-        uint128 liq = LiquidityAmounts.getLiquidityForAmounts(
-            spot,
-            TickMath.getSqrtPriceAtTick(tickLower),
-            TickMath.getSqrtPriceAtTick(tickUpper),
-            _idle0(),
-            _idle1()
+        uint128 liq = abi.decode(
+            manager.unlock(abi.encode(uint8(2), abi.encode(tickLower, tickUpper, twap))), (uint128)
         );
         (_tickLower, _tickUpper, _liquidity) = (tickLower, tickUpper, liq);
-        if (liq > 0) _modify(tickLower, tickUpper, int256(uint256(liq)));
         emit Rebalanced(tickLower, tickUpper, liq);
     }
 
-    /// Swap idle balances to the token ratio the range needs at spot. The price limit is the intersection
-    /// of referenceTick, gate TWAP and 30-min TWAP, each ± maxTickDeviation (no swap if empty); any unswapped
-    /// remainder stays idle.
-    function _swapToRatio(uint160 sa, uint160 sb, int24 twap) private {
+    /// The body of `_redeploy`, run inside the unlock. `n0`/`n1` accumulate what the vault is owed (positive)
+    /// or owes (negative) so far; the vault's own idle balances are untouched until the final resolve.
+    function _rebalanceInUnlock(int24 tickLower, int24 tickUpper, int24 twap) private returns (uint128 liq) {
+        int256 n0;
+        int256 n1;
+        BalanceDelta bd;
+        if (_liquidity > 0) {
+            (bd,) = manager.modifyLiquidity(
+                poolKey,
+                IPoolManager.ModifyLiquidityParams(_tickLower, _tickUpper, -int256(uint256(_liquidity)), SALT),
+                ""
+            );
+            (n0, n1) = (bd.amount0(), bd.amount1());
+        }
+        uint160 sa = TickMath.getSqrtPriceAtTick(tickLower);
+        uint160 sb = TickMath.getSqrtPriceAtTick(tickUpper);
+        {
+            (uint256 amountIn, bool zeroForOne, uint160 limit) =
+                _planSwap(sa, sb, twap, _idle0() + uint256(n0), _idle1() + uint256(n1));
+            if (amountIn > 0) {
+                bd = manager.swap(
+                    poolKey, IPoolManager.SwapParams(zeroForOne, -SafeCast.toInt256(amountIn), limit), ""
+                );
+                n0 += bd.amount0();
+                n1 += bd.amount1();
+            }
+        }
+        (uint160 spot,,,) = manager.getSlot0(poolId);
+        liq = LiquidityAmounts.getLiquidityForAmounts(
+            spot, sa, sb, uint256(int256(_idle0()) + n0), uint256(int256(_idle1()) + n1)
+        );
+        if (liq > 0) {
+            (bd,) = manager.modifyLiquidity(
+                poolKey, IPoolManager.ModifyLiquidityParams(tickLower, tickUpper, int256(uint256(liq)), SALT), ""
+            );
+            n0 += bd.amount0();
+            n1 += bd.amount1();
+        }
+        _resolve(poolKey.currency0, SafeCast.toInt128(n0), address(this));
+        _resolve(poolKey.currency1, SafeCast.toInt128(n1), address(this));
+    }
+
+    /// The swap that takes balances (a0, a1) to the token ratio the range needs at spot; amountIn == 0: no swap
+    /// (any unswapped remainder stays idle).
+    function _planSwap(uint160 sa, uint160 sb, int24 twap, uint256 a0, uint256 a1)
+        private
+        view
+        returns (uint256 amountIn, bool zeroForOne, uint160 limit)
+    {
         (uint160 sp,,,) = manager.getSlot0(poolId);
-        uint256 a0 = _idle0();
-        uint256 a1 = _idle1();
         (uint256 u0, uint256 u1) = LiquidityAmounts.getAmountsForLiquidity(sp, sa, sb, 1e27);
         uint256 total = _value(a0, a1, sp);
         uint256 perL = _value(u0, u1, sp);
-        if (total == 0 || perL == 0) return;
+        if (total == 0 || perL == 0) return (0, false, 0);
         uint256 target0 = FullMath.mulDiv(u0, total, perL);
-        bool zeroForOne = a0 > target0;
-        uint256 amountIn = zeroForOne ? a0 - target0 : _value(target0 - a0, 0, sp);
-        if (amountIn == 0 || _value(zeroForOne ? amountIn : 0, zeroForOne ? 0 : amountIn, sp) * 1000 < total) return;
-        // Band: within maxTickDeviation of the gate TWAP, the block-open tick AND the 30-min valuation
-        // TWAP, so the swap price is never more than maxTickDeviation from the price NAV is marked at
-        // (keeps MAX_REBALANCES_PER_EPOCH x maxTickDeviation <= minBondBps meaningful for fast rebalances).
+        zeroForOne = a0 > target0;
+        amountIn = zeroForOne ? a0 - target0 : _value(target0 - a0, 0, sp);
+        if (amountIn == 0 || _value(zeroForOne ? amountIn : 0, zeroForOne ? 0 : amountIn, sp) * 1000 < total) {
+            return (0, false, 0);
+        }
+        bool ok;
+        (limit, ok) = _swapLimit(twap, zeroForOne, sp);
+        if (!ok) amountIn = 0;
+    }
+
+    /// The price limit is the intersection of referenceTick, gate TWAP and 30-min TWAP, each +- maxTickDeviation
+    /// (no swap if empty). Within maxTickDeviation of the gate TWAP, the block-open tick AND the 30-min valuation
+    /// TWAP, so the swap price is never more than maxTickDeviation from the price NAV is marked at
+    /// (keeps MAX_REBALANCES_PER_EPOCH x maxTickDeviation <= minBondBps meaningful for fast rebalances).
+    function _swapLimit(int24 twap, bool zeroForOne, uint160 sp) private view returns (uint160 limit, bool ok) {
         int24 ref = oracle.referenceTick(poolId);
         int24 t30 = oracle.twapTick(poolId);
         (int24 hi, int24 lo) = twap > ref ? (twap, ref) : (ref, twap);
         if (t30 > hi) hi = t30;
         if (t30 < lo) lo = t30;
-        if (hi - lo > 2 * maxTickDeviation) return; // bands do not overlap: re-range without swapping
-        uint160 limit = TickMath.getSqrtPriceAtTick(zeroForOne ? hi - maxTickDeviation : lo + maxTickDeviation);
-        if (zeroForOne ? limit >= sp : limit <= sp) return; // already at the impact bound
-        manager.unlock(abi.encode(uint8(1), abi.encode(zeroForOne, amountIn, limit)));
+        if (hi - lo > 2 * maxTickDeviation) return (0, false); // bands do not overlap: re-range without swapping
+        limit = TickMath.getSqrtPriceAtTick(zeroForOne ? hi - maxTickDeviation : lo + maxTickDeviation);
+        ok = zeroForOne ? limit < sp : limit > sp; // else already at the impact bound
     }
 
     /// Returns tokens received (positive) by the vault; reverts if it would have to pay more than it holds.
@@ -890,10 +936,9 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
                 poolKey, IPoolManager.ModifyLiquidityParams(tickLower, tickUpper, delta, SALT), ""
             );
         } else {
-            (bool zeroForOne, uint256 amountIn, uint160 limit) = abi.decode(payload, (bool, uint256, uint160));
-            bd = manager.swap(
-                poolKey, IPoolManager.SwapParams(zeroForOne, -SafeCast.toInt256(amountIn), limit), ""
-            );
+            // action 2: the whole rebalance, settled once inside _rebalanceInUnlock
+            (int24 tickLower, int24 tickUpper, int24 twap) = abi.decode(payload, (int24, int24, int24));
+            return abi.encode(_rebalanceInUnlock(tickLower, tickUpper, twap));
         }
         _resolve(poolKey.currency0, bd.amount0(), payer);
         _resolve(poolKey.currency1, bd.amount1(), payer);

@@ -685,4 +685,35 @@ contract HurdleVaultTest is VaultFixture {
         assertGt(liq, 0);
     }
 
+
+    /// Rebalance is one PoolManager unlock; remove, swap and add net inside it, so at most one transfer per token.
+    function test_rebalanceSingleUnlock_netsDeltas() public {
+        vault = _newVault(1e18, 50, 1 days);
+        _recenter(vault, 120);
+        _moveTo(1000);
+        vm.prank(ALICE);
+        vault.withdraw(1); // realize the fees earned on the way, so the rebalance's own fee poke moves nothing
+        // Position + idle both non-empty, so the rebalance removes, swaps and re-adds.
+        vm.recordLogs();
+        // The fee poke before the redeploy is one unlock; the remove + swap + add is the other.
+        vm.expectCall(address(manager), abi.encodeWithSelector(IPoolManager.unlock.selector), 2);
+        int24 c = _floorTick();
+        vm.prank(CURATOR);
+        vault.rebalance(c - 240, c + 240);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        uint256 moves;
+        for (uint256 i; i < logs.length; ++i) {
+            // ERC20 Transfer(from, to, amount) touching the vault
+            if (logs[i].topics[0] != keccak256("Transfer(address,address,uint256)")) continue;
+            if (address(uint160(uint256(logs[i].topics[1]))) == address(vault) || address(uint160(uint256(logs[i].topics[2]))) == address(vault)) ++moves;
+        }
+        assertLe(moves, 2, "more than one transfer per token");
+        (int24 lo, int24 hi, uint128 liq) = vault.position();
+        // Same resulting position as the old three-unlock rebalance (values recorded from it).
+        assertEq(lo, 720);
+        assertEq(hi, 1200);
+        assertEq(liq, 670006784040079145948);
+        assertEq(MockERC20(Currency.unwrap(currency0)).balanceOf(address(vault)), 0);
+        assertEq(MockERC20(Currency.unwrap(currency1)).balanceOf(address(vault)), 4257145289429284057);
+    }
 }
