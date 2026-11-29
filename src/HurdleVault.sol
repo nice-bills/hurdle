@@ -7,6 +7,7 @@ import {IERC20Minimal} from "v4-core/src/interfaces/external/IERC20Minimal.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
 import {PoolId, PoolIdLibrary} from "v4-core/src/types/PoolId.sol";
 import {Currency, CurrencyLibrary} from "v4-core/src/types/Currency.sol";
+import {LPFeeLibrary} from "v4-core/src/libraries/LPFeeLibrary.sol";
 import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
 import {SafeCast} from "v4-core/src/libraries/SafeCast.sol";
 import {StateLibrary} from "v4-core/src/libraries/StateLibrary.sol";
@@ -14,6 +15,11 @@ import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 import {LiquidityAmounts} from "v4-core/test/utils/LiquidityAmounts.sol";
 import {IHurdleVault} from "./IHurdleVault.sol";
+
+/// Declared by a dynamic-fee oracle hook: the fee (pips) the vault's fee-credit cap is calibrated on.
+interface IHurdleFeeCap {
+    function hurdleCapFee() external view returns (uint24);
+}
 
 interface IHurdleOracle {
     function twapTick(PoolId id) external view returns (int24);
@@ -101,7 +107,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     IERC20Minimal public immutable token0;
     IERC20Minimal public immutable token1;
 
-    PoolKey public poolKey;
+    PoolKey internal poolKey; // (no public getter: its code is needed under the EIP-170 limit; the factory event and `poolId` identify the pool)
     PoolId public immutable poolId;
 
     bool public fired;
@@ -177,7 +183,17 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         require(_epochSeconds >= 600, "EPOCH");
         epochSeconds = _epochSeconds;
         // 16 bps of APR per pip of fee (500 pips -> 8_000), at most MAX_FEE_APR_CEILING_BPS (reached at 6_250 pips).
-        maxFeeAprBps = _key.fee >= 6_250 ? MAX_FEE_APR_CEILING_BPS : uint256(_key.fee) * 16;
+        // A dynamic-fee pool's key carries a flag, not a rate: the fee-credit cap is calibrated on the base fee the
+        // hook declares (hurdleCapFee), so it is no looser than a static pool of that fee. A hook that does not
+        // declare one (HurdleHook) cannot back a dynamic-fee vault.
+        uint256 capFee = _key.fee;
+        if (LPFeeLibrary.isDynamicFee(_key.fee)) {
+            try IHurdleFeeCap(address(_key.hooks)).hurdleCapFee() returns (uint24 f) {
+                capFee = f;
+            } catch {}
+            require(capFee > 0 && capFee < LPFeeLibrary.OVERRIDE_FEE_FLAG, "DYNFEE");
+        }
+        maxFeeAprBps = capFee >= 6_250 ? MAX_FEE_APR_CEILING_BPS : capFee * 16;
         manager = _manager;
         oracle = IHurdleOracle(address(_key.hooks));
         poolKey = _key;
@@ -210,8 +226,8 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         _pull(amount0, amount1);
         _holdExcessEth(amount0);
         balanceOf[receiver] += shares;
-        totalSupply = DEAD_SHARES + shares;
-        emit Transfer(address(0), receiver, shares);
+        totalSupply += DEAD_SHARES + shares;
+        _log(address(0), receiver, shares);
         (uint256 fg0, uint256 fg1) = oracle.referenceFeeGrowth(poolId);
         _resetStart(sqrtP, fg0, fg1, navAt(sqrtP));
         _newEpoch();
@@ -265,8 +281,8 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         // Mirror of withdraw: the benchmark grows by the same fraction as the holdings.
         start.nav = FullMath.mulDiv(start.nav, supply + shares, supply);
         balanceOf[msg.sender] += shares;
-        totalSupply = supply + shares;
-        emit Transfer(address(0), msg.sender, shares);
+        totalSupply += shares; // re-read: never write back a supply cached before the token pulls
+        _log(address(0), msg.sender, shares);
         // A fired vault is parked passive (it is par), so it needs no bond behind new deposits.
         if (!fired && _belowFloor()) revert CapacityExceeded();
         emit Deposited(msg.sender, amount0, amount1, shares);
@@ -281,6 +297,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     /// shortcut: a mid-epoch withdrawal leaves without that partial epoch's par guarantee; fine for epochs of hours, add pro-rata settlement for long epochs.
     function withdraw(uint256 shares) external returns (uint256 amount0, uint256 amount1) {
         if (shares == 0) revert ZeroShares();
+        _lock();
         try this.settleForWithdraw(msg.sender) {}
         catch {
             if (_liquidity > 0) _modify(_tickLower, _tickUpper, 0); // still realize fees: removal would hand them all over
@@ -300,7 +317,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         deficit = deficitBefore - owedDeficit;
         uint256 supply = totalSupply;
         balanceOf[msg.sender] -= burn;
-        emit Transfer(msg.sender, address(0), burn);
+        _log(msg.sender, address(0), burn);
 
         amount0 = FullMath.mulDiv(_idle0(), burn, supply);
         amount1 = FullMath.mulDiv(_idle1(), burn, supply);
@@ -313,11 +330,12 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         }
 
         start.nav = FullMath.mulDiv(start.nav, supply - burn, supply);
-        totalSupply = supply - burn;
+        totalSupply -= burn;
         if (amount1 > 0) require(token1.transfer(msg.sender, amount1), "T1");
         emit Withdrawn(msg.sender, shares, amount0, amount1);
         // Last: all state is final, so a reentrant call from the recipient sees a consistent vault.
         if (amount0 > 0) _pay0(msg.sender, amount0);
+        _unlock();
     }
 
     /// Self-call target for withdraw (so a revert here cannot block exits).
@@ -348,6 +366,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         balanceOf[owner] -= paidShares;
         bondShares += toBond;
         balanceOf[curator] += paidShares - toBond;
+        _log(owner, curator, paidShares); // locked bond shares count as the curator's in Transfer logs
     }
 
     /// Self-call target for the fire-time park, so a failed park cannot revert the settlement.
@@ -397,10 +416,12 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     /// shares are bond-like: moving them would change `_excluded()` and the deficit share) nor receive (it
     /// could not then be diluted by its own shares' carry). Locked bond shares are not balances at all.
     function _transfer(address from, address to, uint256 amount) private {
-        if (from == curator || to == curator || to == address(0)) revert NotTransferable();
+        if (from == curator || to == curator || to == address(0) || to == address(this)) revert NotTransferable();
+        _lock();
         balanceOf[from] -= amount;
         balanceOf[to] += amount;
-        emit Transfer(from, to, amount);
+        _log(from, to, amount);
+        _unlock();
     }
 
     // ---------------------------------------------------------------------
@@ -410,6 +431,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     function postBond(uint256 amount1) external {
         if (msg.sender != curator) revert NotCurator();
         if (fired) revert CuratorFired();
+        _lock();
         require(token1.transferFrom(msg.sender, address(this), amount1), "T1");
         bond += amount1;
         // Fresh bond tokens settle the curator's debt to the bond first (deficit is in token1 value, like
@@ -418,12 +440,15 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         uint256 d = deficit;
         if (d > 0) deficit = amount1 < d ? d - amount1 : 0;
         emit BondPosted(amount1, bond);
+        _unlock();
     }
 
     /// Move all liquidity to [tickLower, tickUpper], swapping idle balances to the range's ratio.
     /// No bound on what is left idle; see the overload.
     function rebalance(int24 tickLower, int24 tickUpper) external {
+        _lock();
         _rebalance(tickLower, tickUpper, 10_000);
+        _unlock();
     }
 
     /// As above, but reverts RebalanceIncomplete if more than `maxIdleBps` of NAV is left outside the
@@ -432,7 +457,9 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     /// those calls are not counted. Each still swaps within the same price bands, so a manipulator can
     /// cost a few bp per call while the park is incomplete; once parked, calls revert AlreadyParked.
     function rebalance(int24 tickLower, int24 tickUpper, uint16 maxIdleBps) external {
+        _lock();
         _rebalance(tickLower, tickUpper, maxIdleBps);
+        _unlock();
     }
 
     function _rebalance(int24 tickLower, int24 tickUpper, uint16 maxIdleBps) private {
@@ -492,7 +519,9 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
 
     function settle() external {
         if (block.timestamp < epochStart + epochSeconds) revert EpochNotOver();
+        _lock();
         _settle(true, msg.sender);
+        _unlock();
     }
 
     /// After firing, once the vault is parked full range and a full epoch has passed, the curator takes
@@ -501,6 +530,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     function reclaimBond() external {
         if (msg.sender != curator) revert NotCurator();
         if (!fired) revert NotFired();
+        _lock();
         _maybeSettle(msg.sender);
         if (block.timestamp < firedAt + epochSeconds) revert EpochNotOver();
         if (!_parked()) revert NotParked();
@@ -512,6 +542,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         balanceOf[curator] += sh;
         if (tokens > 0) require(token1.transfer(curator, tokens), "T1");
         emit BondReclaimed(tokens, sh);
+        _unlock();
     }
 
     /// Settles if the epoch is over; otherwise realizes accrued fees so NAV and pro-rata payouts include them.
@@ -598,8 +629,10 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
             ? 0
             : FullMath.mulDiv(carryShares, SETTLER_BOUNTY_BPS, 10_000);
         balanceOf[curator] += carryShares - bounty;
+        _log(address(0), curator, newShares - bounty);
         if (bounty > 0) {
             balanceOf[settler] += bounty;
+            _log(address(0), settler, bounty);
             emit SettlerPaid(settler, bounty);
         }
         totalSupply += newShares;
@@ -621,6 +654,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
             if (k > b) k = b;
             bondShares = b - k;
             totalSupply = t - k;
+            _log(curator, address(0), k);
             paid = FullMath.mulDiv(FullMath.mulDiv(t - x, navNow, t), k, t - k);
             if (paid > owed) paid = owed;
         }
@@ -767,10 +801,19 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     /// Native deposits only: lock out reentry and park msg.value outside the vault's own holdings until the
     /// amounts are known. An ERC20 vault takes no ETH.
     function _enterEth() private {
+        _lock();
         if (!_isNative()) {
             if (msg.value != 0) revert EthMismatch();
             return;
         }
+        assembly ("memory-safe") {
+            tstore(PENDING_SLOT, callvalue())
+        }
+    }
+
+    /// One transient reentrancy guard for every state-changing external entry point (ERC20 and native vaults).
+    /// Self-calls (settleForWithdraw, crystallize, park) and the PoolManager callback run inside it.
+    function _lock() private {
         uint256 locked;
         assembly ("memory-safe") {
             locked := tload(LOCK_SLOT)
@@ -778,8 +821,21 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         if (locked != 0) revert Reentrant();
         assembly ("memory-safe") {
             tstore(LOCK_SLOT, 1)
-            tstore(PENDING_SLOT, callvalue())
         }
+    }
+
+    function _unlock() private {
+        assembly ("memory-safe") {
+            tstore(LOCK_SLOT, 0)
+        }
+    }
+
+    /// Every change of `balanceOf` or `totalSupply` is logged as an ERC20 Transfer (a mint is from address(0)).
+    /// Locked bond shares are the curator's: Transfer logs count them in the curator's balance, so for the curator
+    /// (log balance) = balanceOf + bondShares, and for everyone else (log balance) = balanceOf. The 1000 dead shares
+    /// minted to address(0) at the first deposit are not logged.
+    function _log(address from, address to, uint256 amount) private {
+        emit Transfer(from, to, amount);
     }
 
     /// Once the deposit's token0 amount is final: only the excess stays outside the vault's holdings.
@@ -792,16 +848,17 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         }
     }
 
-    /// Unlock, then refund the excess (the last external call).
+    /// Refund the excess (the last external call, still under the guard), then release the guard.
     function _exitEth() private {
-        if (!_isNative()) return;
-        uint256 excess;
-        assembly ("memory-safe") {
-            excess := tload(PENDING_SLOT)
-            tstore(LOCK_SLOT, 0)
-            tstore(PENDING_SLOT, 0)
+        if (_isNative()) {
+            uint256 excess;
+            assembly ("memory-safe") {
+                excess := tload(PENDING_SLOT)
+                tstore(PENDING_SLOT, 0)
+            }
+            if (excess > 0) _pay0(msg.sender, excess);
         }
-        if (excess > 0) _pay0(msg.sender, excess);
+        _unlock();
     }
 
     /// Pays token0 out: ETH by call (no gas cap, so contract wallets work; the caller has finished its

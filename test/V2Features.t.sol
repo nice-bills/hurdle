@@ -271,7 +271,7 @@ contract V2Features is VaultFixture {
 
     function test_factory() public {
         (address k0, address k1) = HurdleVaultCode.deploy();
-        HurdleVaultFactory f = new HurdleVaultFactory(manager, _hooks(address(hook)), k0, k1);
+        HurdleVaultFactory f = new HurdleVaultFactory(manager, _hooks(address(hook)), k0, k1, keccak256(type(HurdleVault).creationCode));
         PoolKey memory bad = key;
         bad.hooks = IHooks(address(0xBEEF));
         vm.prank(CURATOR);

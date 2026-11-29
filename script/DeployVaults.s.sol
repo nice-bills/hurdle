@@ -62,7 +62,7 @@ contract DeployVaults is Script {
         (, int24 tick,,) = c.manager.getSlot0(c.key.toId());
         address depositor = _depositor(pk);
         (address k0, address k1) = HurdleVaultCode.deploy();
-        c.factory = new HurdleVaultFactory(c.manager, _hookList(address(c.hook)), k0, k1);
+        c.factory = new HurdleVaultFactory(c.manager, _hookList(address(c.hook)), k0, k1, keccak256(type(HurdleVault).creationCode));
         // Bond in bps of the deposit's value: Patient and Chaser 10% (healthy, depositable demo vaults),
         // Reckless 2.5% with a ±1% range: the scripted price move fires it.
         patient = _vault(c, vm.addr(pk), depositor, tick, 950, 1000);

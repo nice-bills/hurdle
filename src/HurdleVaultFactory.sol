@@ -21,6 +21,9 @@ contract HurdleVaultFactory {
     /// The vault's creation code, in two data contracts (it exceeds one contract's 24,576 bytes): code0 ++ code1.
     address public immutable vaultCode0;
     address public immutable vaultCode1;
+    /// keccak256(vaultCode0.code ++ vaultCode1.code), checked in the constructor: the code a deploy script
+    /// publishes next to the build hash, so `isVault` implies the audited HurdleVault bytecode.
+    bytes32 public immutable vaultCodeHash;
     mapping(address => bool) public isVault;
 
     event VaultCreated(address indexed vault, address indexed curator, bytes32 indexed poolId);
@@ -28,11 +31,13 @@ contract HurdleVaultFactory {
     error WrongHook();
     error CreateFailed();
 
-    constructor(IPoolManager _manager, address[] memory hooks, address _vaultCode0, address _vaultCode1) {
+    constructor(IPoolManager _manager, address[] memory hooks, address _vaultCode0, address _vaultCode1, bytes32 _vaultCodeHash) {
         manager = _manager;
         require(hooks.length > 0, "HOOKS");
         hook = hooks[0];
         for (uint256 i; i < hooks.length; ++i) isOracleHook[hooks[i]] = true;
+        require(keccak256(bytes.concat(_vaultCode0.code, _vaultCode1.code)) == _vaultCodeHash, "CODEHASH");
+        vaultCodeHash = _vaultCodeHash;
         vaultCode0 = _vaultCode0;
         vaultCode1 = _vaultCode1;
     }

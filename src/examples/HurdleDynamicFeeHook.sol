@@ -16,8 +16,8 @@ import {HurdleOracle} from "../HurdleOracle.sol";
 /// (a fast move is when passive LPs are picked off): BASE_FEE plus FEE_PER_TICK pips per tick of deviation,
 /// capped at MAX_FEE. The pool must be created with `LPFeeLibrary.DYNAMIC_FEE_FLAG` as its fee. Vaults on it work
 /// unchanged: they read the oracle and the pool's real fee growth, and `HurdleVaultFactory` accepts it once it is
-/// in the factory's allowlist. A dynamic-fee pool's vault uses the highest fee-credit cap tier (the key's fee is the
-/// flag, not a rate), so the 80% APR cap is not a tight bound there; see README Limits.
+/// in the factory's allowlist. A dynamic-fee pool's vault calibrates its fee-credit cap on `hurdleCapFee()` (the base fee), not
+/// on the flag; see README Limits.
 contract HurdleDynamicFeeHook is HurdleOracle {
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
@@ -76,6 +76,13 @@ contract HurdleDynamicFeeHook is HurdleOracle {
         returns (bytes4)
     {
         _hurdleBeforeDonate();
+    }
+
+    /// The fee a vault calibrates its fee-credit cap on (see HurdleVault): the base fee, so a vault on this pool
+    /// is capped like a static 0.05% pool. In volatile periods the pool charges more than this, and the vault's
+    /// par credit is then clipped at the base tier's cap (see README Limits).
+    function hurdleCapFee() external pure returns (uint24) {
+        return BASE_FEE;
     }
 
     /// The fee the next swap pays: BASE_FEE until the pool has VOL_WINDOW of history, then BASE_FEE plus the

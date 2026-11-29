@@ -278,7 +278,7 @@ contract HurdleVaultNativeTest is Test, Deployers {
             keccak256(type(HurdleVault).creationCode),
             "code holders != vault creation code"
         );
-        HurdleVaultFactory f = new HurdleVaultFactory(manager, _hooks(), k0, k1);
+        HurdleVaultFactory f = new HurdleVaultFactory(manager, _hooks(), k0, k1, keccak256(type(HurdleVault).creationCode));
         assertEq(f.vaultCode0(), k0);
         vm.prank(CURATOR);
         vault = f.create(key, 2000, 200, 50, 600);
@@ -602,7 +602,8 @@ contract HurdleVaultNativeTest is Test, Deployers {
         assertApproxEqRel(vault.balanceOf(ALICE) * vault.nav() / vault.totalSupply(), aliceValue, 1e12);
     }
 
-    /// Reentering withdraw for the *remaining* shares from the payout hook is simply a second, consistent withdrawal.
+    /// The single guard also covers the payout: a withdraw re-entered from the ETH payout hook reverts Reentrant, and a
+    /// second, sequential withdraw of the remainder is then an ordinary consistent exit.
     function test_nativeReentrantWithdrawIsConsistent() public {
         vault = _newVault(1e18);
         _recenter(vault, 120);
@@ -615,13 +616,15 @@ contract HurdleVaultNativeTest is Test, Deployers {
         uint256 navPerShare = vault.nav() * 1e18 / vault.totalSupply();
         atk.arm(abi.encodeCall(vault.withdraw, (shares - shares / 2)));
         atk.call_(abi.encodeCall(vault.withdraw, (shares / 2)), 0);
-        assertTrue(atk.lastOk(), "second withdraw of the remainder is legitimate");
+        assertFalse(atk.lastOk(), "nested withdraw must hit the guard");
+        assertEq(bytes4(atk.lastRet()), HurdleVault.Reentrant.selector);
+        assertEq(vault.balanceOf(address(atk)), shares - shares / 2);
+        atk.call_(abi.encodeCall(vault.withdraw, (shares - shares / 2)), 0);
         assertEq(vault.balanceOf(address(atk)), 0);
         assertGe(vault.nav() * 1e18 / vault.totalSupply() + 1e6, navPerShare, "remaining holders diluted");
     }
 
-    /// The refund of a deposit's excess ETH calls the depositor back: from there, a deposit while the lock is
-    /// released and the accounting final cannot use the refunded ETH twice.
+    /// The refund of a deposit's excess ETH calls the depositor back under the guard: a nested deposit reverts.
     function test_nativeReentrantDepositFromRefund() public {
         vault = _newVault(1e18);
         _recenter(vault, 120);
@@ -651,6 +654,34 @@ contract HurdleVaultNativeTest is Test, Deployers {
         assertFalse(usd.lastOk(), "reentry must fail");
         assertEq(bytes4(usd.lastRet()), HurdleVault.Reentrant.selector);
         assertEq(vault.balanceOf(BOB), shares);
+    }
+
+    /// The one guard covers every state-changing entry point: from a hostile token's transferFrom inside a deposit
+    /// (the audit's H1/M1 vector), deposit, withdraw, transfer and transferFrom all revert Reentrant.
+    function test_guardCoversEveryEntryPointDuringDeposit() public {
+        vault = _newVault(1e18);
+        _recenter(vault, 120);
+        uint256 shares = vault.balanceOf(ALICE) / 4;
+        vm.prank(ALICE);
+        vault.approve(address(usd), type(uint256).max); // so transferFrom reaches the guard
+        bytes[4] memory calls = [
+            abi.encodeCall(vault.deposit, (shares, 30e18, 12e18)),
+            abi.encodeCall(vault.withdraw, (1)),
+            abi.encodeCall(vault.transfer, (ALICE, 1)),
+            abi.encodeCall(vault.transferFrom, (ALICE, BOB, 1))
+        ];
+        for (uint256 i; i < calls.length; ++i) {
+            _fund(BOB, address(vault), 30e18, 12e18);
+            uint256 supply = vault.totalSupply();
+            usd.arm(address(vault), calls[i], 0);
+            vm.prank(BOB);
+            vault.deposit{value: 30e18}(shares, 30e18, 12e18);
+            assertFalse(usd.lastOk(), "reentry must fail");
+            assertEq(bytes4(usd.lastRet()), HurdleVault.Reentrant.selector);
+            assertApproxEqAbs(vault.totalSupply(), supply + shares, 1e6, "supply is the sum of real mints"); // (+ dust of a carry settle)
+            vm.warp(block.timestamp + 1);
+            vm.roll(block.number + 1);
+        }
     }
 
     /// While a deposit is in flight its msg.value is not part of NAV (a settle inside it sees only vault holdings).

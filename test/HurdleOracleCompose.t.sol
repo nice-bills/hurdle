@@ -224,7 +224,7 @@ contract HurdleOracleComposeTest is VaultFixture {
         list[0] = address(hook);
         list[1] = address(dynHook);
         (address k0, address k1) = HurdleVaultCode.deploy();
-        HurdleVaultFactory f = new HurdleVaultFactory(manager, list, k0, k1);
+        HurdleVaultFactory f = new HurdleVaultFactory(manager, list, k0, k1, keccak256(type(HurdleVault).creationCode));
         assertEq(f.hook(), address(hook), "primary hook is the first entry");
         assertTrue(f.isOracleHook(address(hook)));
         assertTrue(f.isOracleHook(address(dynHook)));
@@ -244,6 +244,6 @@ contract HurdleOracleComposeTest is VaultFixture {
     function test_factoryNeedsAtLeastOneHook() public {
         (address k0, address k1) = HurdleVaultCode.deploy();
         vm.expectRevert(bytes("HOOKS"));
-        new HurdleVaultFactory(manager, new address[](0), k0, k1);
+        new HurdleVaultFactory(manager, new address[](0), k0, k1, keccak256(type(HurdleVault).creationCode));
     }
 }

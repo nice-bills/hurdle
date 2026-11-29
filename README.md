@@ -60,8 +60,29 @@ UHI11 Hookathon, theme: Active Management and Curated Liquidity. Pitch and desig
 - **After firing**, anyone can finish the park (uncounted calls, strict 30-minute gate); one epoch after
   the park the curator can `reclaimBond()` what is left, since the parked vault holds exactly the
   passive position par describes.
-- **Factory.** `HurdleVaultFactory` only creates vaults on pools whose hook is the canonical
-  `HurdleHook`, and records them in `isVault`, so depositors check one flag instead of the pool's hook.
+- **Factory.** `HurdleVaultFactory` only creates vaults on pools whose hook is on its allowlist of oracle hooks
+  (the canonical `HurdleHook`, plus any hook that inherits `HurdleOracle`; fixed in the constructor, no owner),
+  and records them in `isVault`, so depositors check one flag instead of the pool's hook. The factory reads the
+  vault's creation code from two data contracts (the vault is too big to embed) and its constructor checks
+  `keccak256(code0 ++ code1)` against an expected hash, published as `vaultCodeHash`: `isVault` implies that exact
+  bytecode.
+- **Native ETH.** A pool whose currency0 is native ETH (`address(0)`) works: `deposit` / `firstDeposit` are
+  payable (the excess `msg.value` is refunded), withdrawals pay ETH out last, and the PoolManager flow uses
+  `settle{value}` / `take`. v4 sorts native ETH first, so the bond and NAV currency (currency1) is always an ERC20:
+  the bond is never ETH. A vault takes ETH only from the PoolManager, and the deposit's `msg.value` is kept out of
+  NAV while the deposit runs (transient storage).
+- **Reentrancy.** One transient guard covers every state-changing entry point (`deposit`, `firstDeposit`,
+  `withdraw`, `settle`, `rebalance`, `postBond`, `reclaimBond`, `transfer`, `transferFrom`) in both ERC20 and
+  native vaults, and `deposit` / `withdraw` update `totalSupply` incrementally instead of writing back a cached
+  value. A token with a transfer hook cannot re-enter a vault (`test/audit/AuditV7PoC.t.sol`).
+- **ERC20 shares.** Shares are ERC20 (`transfer`, `approve`, `transferFrom`, `Transfer` events), moving between
+  depositors only: transfers from or to the curator, `address(0)` or the vault revert, so `deficit` and the
+  excluded-share math (bond shares and the curator's free shares) are untouched by any transfer. A holder that buys
+  shares on a secondary market inherits that share's pending recoup and carry; do not price shares at NAV per share
+  while `deficit > 0` or the vault is ahead of par. `decimals()` is 18 although shares are minted in token1 value
+  units.
+- **Single-unlock rebalance.** Remove, swap and add run inside one PoolManager `unlock` and net there; only the
+  final balance of each currency is settled or taken.
 - **Capacity:** deposits are capped at `bond / minBondBps`.
 - **Deficit is owed by depositor shares only.** A shortfall is paid to depositors, not to the locked bond
   shares or the curator's own free shares, so a recoup is grossed up to dilute depositors by exactly the
@@ -133,7 +154,9 @@ The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for sc
 |---|---|
 | `src/HurdleHook.sol` | v4 hook: TWAP observations, block-open reference tick, donate block |
 | `src/HurdleVault.sol` | curator vault: settlement, bond, carry, fire rule |
-| `src/HurdleVaultFactory.sol` | creates vaults only on canonical-hook pools; `isVault` registry |
+| `src/HurdleVaultFactory.sol` | creates vaults only on allowlisted oracle-hook pools; `isVault` registry; pins the vault code hash |
+| `src/HurdleVaultCode.sol` | publishes the vault creation code as two data contracts for the factory |
+| `src/HurdleOracle.sol` | the oracle as an inheritable base hook (any v4 hook can carry the benchmark); `src/examples/HurdleDynamicFeeHook.sol` is a dynamic-fee example |
 | `test/` | unit tests, v2/v3/v4 feature tests, audit regression tests (`test/audit/`), stateful invariants (`test/invariant/`), benchmark harness vs real v4 accounting, real-swap replay |
 | `data/` | five weeks of real ETH/USDC swaps (Uniswap v3 mainnet) + Python reference (`par_check.py`) |
 | `demo/` | replay → JSON (`build_json.py`) and the chart UI (`ui/`) |
@@ -173,8 +196,13 @@ Live wallet flow (spends testnet gas, needs the hourly deposit window; not part 
   per hour (~22 bp per day). The cap is calibrated on the 0.05% tier but the factory accepts any canonical-hook pool, so
   the vault constructor scales it by fee tier: `maxFeeAprBps = 8_000 × key.fee / 500`, at most 100_000 (1000% APR,
   reached at 6_250 pips). The bound per hour scales the same way: 0.91 bp/h at 0.05%, 5.5 bp/h at 0.3% (measured in
-  `test/FeeCapAttack.t.sol`, which runs on a 0.3% pool), and a vault on a 1% tier or a dynamic-fee pool is held to
-  the 1000% ceiling (~11.4 bp/h). Real fee APR scales with the tier too, so the cap clips real hours no more
+  `test/FeeCapAttack.t.sol`, which runs on a 0.3% pool), and a vault on a 1% tier is held to
+  the 1000% ceiling (~11.4 bp/h). A dynamic-fee pool's key carries a flag, not a rate, so its vault calibrates the cap
+  on the base fee its hook declares (`hurdleCapFee()`; 500 pips = 80% APR for the example hook), and vault creation
+  reverts (`DYNFEE`) on a dynamic-fee pool whose hook declares none (so the live `HurdleHook` cannot back one).
+  In volatile hours the example hook charges up to 20x its base fee, so par's fee credit is clipped at the base
+  tier's cap there (par is credited less than the pool really earned, which favours the curator slightly in those
+  hours). Real fee APR scales with the tier too, so the cap clips real hours no more
   often than on 0.05%. It is a per-vault immutable (`maxFeeAprBps()`), so depositors can read it; to pick a
   different calibration, change the base `MAX_FEE_APR_BPS` and the ceiling at deploy time ([research/fee-cap.md](research/fee-cap.md) section 6). The cap is a rate, so settling late does not widen the per-hour exposure and no
   maximum settlement interval is needed (a one-epoch clamp was tried and dropped: a late settle then handed
@@ -207,8 +235,11 @@ Live wallet flow (spends testnet gas, needs the hourly deposit window; not part 
   the cost of a block of arbitrage exposure to the attacker.
 - The curator cannot withdraw the bond or bond shares while it manages the vault; only after being fired
   and parked for an epoch (`reclaimBond`).
-- Shares are non-transferable internal balances (no ERC20): a deliberate scope limit, since the
-  shortfall math must know which shares are the curator's. No secondary market or integrations yet.
+- Shares are ERC20 but the curator can neither send nor receive them (see Factory/ERC20 notes above). Transfer
+  logs: every change of `balanceOf` or `totalSupply` emits `Transfer` (mints from `address(0)`), counting the
+  locked bond shares as the curator's: for the curator, log balance = `balanceOf + bondShares`; for everyone else it
+  equals `balanceOf`. Not logged: the 1000 dead shares minted to `address(0)` at the first deposit, and the
+  re-lock of curator free shares into bond shares on a miss (no change in the curator's log balance).
 - Par is endogenous to the vault's own depth: fee growth is per unit of in-range liquidity, so a vault
   that is most of the pool's in-range liquidity dilutes the fee growth par is credited with. With the
   vault at 85% of in-range liquidity, par undercounts a real full-range LP by 23 bp over the test
@@ -228,8 +259,11 @@ Live wallet flow (spends testnet gas, needs the hourly deposit window; not part 
 - After firing, `rebalance` is permissionless and swaps to 50/50, with the same price bounds.
 - The curator's own free shares are not covered by its bond: on a miss they take their share of the loss.
   The live demo vaults therefore mint the first deposit's shares to a separate depositor address.
-- Plain ERC20 pools only: native ETH and fee-on-transfer tokens are unsupported. Vaults deployed
-  directly (not via the factory) are not registered; depositors should check `factory.isVault`.
+- ERC20 and native-ETH (currency0) pools; fee-on-transfer and rebasing tokens are unsupported (the guard stops
+  reentrancy through token hooks, not accounting drift). Vaults deployed directly (not via the factory) are not
+  registered; depositors should check `factory.isVault`. The vault has no public `poolKey()` getter (bytecode
+  budget under EIP-170; `poolId()` and the factory's `VaultCreated` event identify the pool). The vault runtime is
+  close to the 24,576-byte limit (see `forge build --sizes`).
 - Par is valued at the TWAP, not spot. Over the ETH −14% week the two differ by up to ~84 bp at a single settlement (28 bp at the
   week end; `data/par_check.py` without `--twap`).
 - **Model audits only, no external human audit.** The final source has had model-based audits (audit2, audit3,
