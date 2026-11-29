@@ -67,12 +67,30 @@ export function PressureField({ children }: { children: (w: Weather) => ReactNod
     return () => { removeEventListener("pointermove", mv); a(); b(); };
   }, [reduce, ox, oy]);
 
-  const [gl, setGl] = useState(false);
+  // The shader starts only after the first data is on screen and the browser is idle, so it never delays the page's
+  // own requests. On a software renderer (SwiftShader, llvmpipe: no GPU) it draws one still frame instead of animating.
+  const [gl, setGl] = useState<"off" | "soft" | "on">("off");
   const [size, setSize] = useState(3);
+  const hasData = Boolean(data);
   useEffect(() => {
-    try { setGl(Boolean(document.createElement("canvas").getContext("webgl2"))); } catch { setGl(false); }
-    setSize(innerWidth < 640 ? 2 : 3);
-  }, []);
+    if (!hasData) return;
+    const start = () => {
+      try {
+        const c = document.createElement("canvas").getContext("webgl2");
+        if (!c) return setGl("off");
+        const info = c.getExtension("WEBGL_debug_renderer_info");
+        const r = String(info ? c.getParameter(info.UNMASKED_RENDERER_WEBGL) : c.getParameter(c.RENDERER));
+        setGl(/swiftshader|llvmpipe|software|softpipe/i.test(r) ? "soft" : "on");
+        c.getExtension("WEBGL_lose_context")?.loseContext();
+      } catch { setGl("off"); }
+      setSize(innerWidth < 640 ? 2 : 3);
+    };
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) { const id = ric(start, { timeout: 1500 }); return () => cancelIdleCallback(id); }
+    const t = setTimeout(start, 300);
+    return () => clearTimeout(t);
+  }, [hasData]);
+  const still = reduce || gl === "soft";
 
   const k = Math.max(0, Math.min(1.4, pv));
   const dark = mode === "dark";
@@ -92,7 +110,7 @@ export function PressureField({ children }: { children: (w: Weather) => ReactNod
   return (
     <section aria-labelledby="race-title" className="relative isolate mt-2 overflow-hidden rounded-[32px] sm:mt-4" style={{ background: back }}>
       <div aria-hidden className="absolute inset-0 -z-10">
-        {gl && (
+        {gl !== "off" && (
           <Dithering
             className="hero-field-canvas h-full w-full"
             colorBack={back}
@@ -100,13 +118,13 @@ export function PressureField({ children }: { children: (w: Weather) => ReactNod
             shape="warp"
             type="8x8"
             size={size}
-            speed={reduce ? 0 : 0.25 + k * 1.6}
+            speed={still ? 0 : 0.25 + k * 1.6}
             scale={1.15 - Math.min(1, k) * 0.45}
             rotation={k * 35}
             offsetX={off.x}
             offsetY={off.y}
             minPixelRatio={1}
-            maxPixelCount={1920 * 1080}
+            maxPixelCount={gl === "soft" ? 960 * 540 : 1600 * 900}
           />
         )}
       </div>
