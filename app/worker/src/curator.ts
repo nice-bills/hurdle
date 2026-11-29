@@ -20,6 +20,9 @@ const SKIP_WARN_AFTER = 2; // consecutive identical skips before the warning sho
 export const CURATOR_EXPECTED = new Set(["PriceDeviation", "TooManyRebalances", "BondBelowFloor", "RebalanceIncomplete"]);
 const EDGE_FRACTION = 0.2; // re-center when spot is within 20% of the half-width of an edge
 const MAX_IDLE_BPS = 200;
+/** Idle-redeploy tolerances tried in order (bps of NAV). A rung is only used when it is clearly below the vault's current idle, so a rebalance can never leave it worse off. */
+const IDLE_LADDER = [200, 400, 800, 1600];
+const IMPROVE_MARGIN_BPS = 25;
 const DEPOSIT_WINDOW = 300; // seconds at the start of an epoch; matches HurdleVault.DEPOSIT_WINDOW
 
 /** New [lo, hi] centred on `tick`, same width as the current position, aligned to tickSpacing; null when no move is needed. */
@@ -49,7 +52,7 @@ export function makeCurator(db: Db, client: Client) {
   const wallet = createWalletClient({ account, chain, transport: http(env.rpcUrl, { retryCount: 2, retryDelay: 800, timeout: 30_000 }) });
   state.curatorAddress = account.address;
   const poolId = computePoolId();
-  const { record, send } = makeSender(
+  const { record, recordSkipped, send } = makeSender(
     db,
     client,
     account,
@@ -67,7 +70,7 @@ export function makeCurator(db: Db, client: Client) {
       const key = `${lc(vault)}:${action}:${reason}`;
       const n = (streaks.get(key) ?? 0) + 1;
       streaks.set(key, n);
-      if (reason === "RebalanceIncomplete" || n >= SKIP_WARN_AFTER) state.curatorWarnings.set(`${lc(vault)}:${action}`, `${action} skipped ${n}x in a row (${reason})`);
+      if (reason !== "IdleUnreducible" && (reason === "RebalanceIncomplete" || n >= SKIP_WARN_AFTER)) state.curatorWarnings.set(`${lc(vault)}:${action}`, `${action} skipped ${n}x in a row (${reason})`);
     },
   );
   const streaks = new Map<string, number>();
@@ -132,6 +135,16 @@ export function makeCurator(db: Db, client: Client) {
     return Number(((value0 + idle1) * 10_000n) / nav);
   }
 
+  /** eth_call of rebalance(lo, hi, maxIdleBps) as the curator: would it succeed right now? */
+  async function rebalanceWouldPass(v: Hex, lo: number, hi: number, maxIdleBps: number): Promise<boolean> {
+    try {
+      await client.simulateContract({ account, address: v, abi: vaultAbi, functionName: "rebalance", args: [lo, hi, maxIdleBps] } as never);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** One pass over the managed vaults. `full` = the 10-min pass (may re-centre); otherwise the cheap 60 s pass (deficit repay + pending step 2). */
   async function tickOnce(full: boolean) {
     if (full) state.curatorBalanceWei = await withRetry(() => client.getBalance({ address: account.address }), "balance", 4).catch(() => state.curatorBalanceWei);
@@ -177,7 +190,22 @@ export function makeCurator(db: Db, client: Client) {
             if (pendingRedeploy.has(lc(addr))) state.curatorWarnings.set(`${lc(addr)}:curator_rebalance`, `idle ${idle} bps after re-centre but ${used}/${maxReb} rebalances used this epoch; redeploy waits for the next epoch`);
             return;
           }
-          const ok = await send("curator_rebalance", addr, { address: v, abi: vaultAbi, functionName: "rebalance", args: [pos[0], pos[1], MAX_IDLE_BPS] }, `${why}idle ${idle} bps of NAV > ${IDLE_REDEPLOY_BPS}: redeploy [${pos[0]},${pos[1]}]`);
+          // On a thin pool (tiny native vaults) one swap cannot always bring idle under 200 bps: the swap's own price impact
+          // eats the band and the call reverts RebalanceIncomplete, or leaves the vault with MORE idle than before. Simulate a
+          // ladder of tolerances, all below today's idle, and send the first that would succeed. None: the redeploy is doomed, skip it.
+          let tolerance: number | null = null;
+          for (const rung of IDLE_LADDER) {
+            if (rung >= idle - IMPROVE_MARGIN_BPS) break;
+            if (await rebalanceWouldPass(v, pos[0], pos[1], rung)) {
+              tolerance = rung;
+              break;
+            }
+          }
+          if (tolerance === null) {
+            await recordSkipped("curator_rebalance", addr, "IdleUnreducible");
+            return;
+          }
+          const ok = await send("curator_rebalance", addr, { address: v, abi: vaultAbi, functionName: "rebalance", args: [pos[0], pos[1], tolerance] }, `${why}idle ${idle} bps of NAV > ${IDLE_REDEPLOY_BPS}: redeploy [${pos[0]},${pos[1]}] with tolerance ${tolerance} bps`);
           if (ok) pendingRedeploy.delete(lc(addr));
         };
         if (!full) {
