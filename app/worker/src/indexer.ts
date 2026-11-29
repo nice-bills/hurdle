@@ -1,6 +1,6 @@
 import { decodeEventLog, type Abi, type Hex, type Log } from "viem";
 import { computePoolId, lc, readSlot0, type Client } from "./chain.js";
-import { deployment, env, factoryAbi, vaultAbi } from "./config.js";
+import { factories, deployment, env, factoryAbi, vaultAbi } from "./config.js";
 import { getCursor, type Db } from "./db.js";
 import { state } from "./state.js";
 import { errMsg, log, sleep, withRetry } from "./util.js";
@@ -35,6 +35,14 @@ const LABELS: Record<string, string> = {
   [lc(deployment.patientVault)]: "Patient",
   [lc(deployment.chaserVault)]: "Chaser",
   [lc(deployment.recklessVault)]: "Reckless",
+  ...(deployment.v7
+    ? {
+        [lc(deployment.v7.erc20PatientVault)]: "Patient (ERC20, v7)",
+        [lc(deployment.v7.erc20ChaserVault)]: "Chaser (ERC20, v7)",
+        [lc(deployment.v7.nativePatientVault)]: "Patient (native ETH, v7)",
+        [lc(deployment.v7.nativeChaserVault)]: "Chaser (native ETH, v7)",
+      }
+    : {}),
   ...(deployment.legacy
     ? {
         [lc(deployment.legacy.patientVault)]: "Patient (v4)",
@@ -97,7 +105,7 @@ export async function scanRange(client: Client, known: Set<string>, from: number
   };
 
   // 1. factory: new vaults
-  const factoryLogs = await getLogs(client, [deployment.factory], from, to);
+  const factoryLogs = await getLogs(client, factories(), from, to);
   for (const l of factoryLogs) {
     let dec;
     try {
@@ -156,7 +164,9 @@ export async function scanRange(client: Client, known: Set<string>, from: number
 }
 
 /** Cursor per factory: a redeploy (new factory) indexes from its own start block; old rows stay. */
-const CURSOR = `events:${deployment.factory.toLowerCase()}`;
+const V6_CURSOR = `events:${deployment.factory.toLowerCase()}`;
+/** v7 adds a second factory: its own cursor key, seeded below from the v6 cursor but never past the v7 start block. */
+const CURSOR = deployment.v7 ? `events:${deployment.factory.toLowerCase()}+${deployment.v7.factory.toLowerCase()}` : V6_CURSOR;
 
 export async function persist(db: Db, res: ScanResult, cursorTo: number) {
   const c = await db.connect();
@@ -286,7 +296,11 @@ export async function runIndexer(db: Db, client: Client, signal: { stopped: bool
       const head = Number(await withRetry(() => client.getBlockNumber(), "blockNumber"));
       const safe = head - env.confirmations;
       state.head = head;
-      const cur = await getCursor(db, CURSOR);
+      let cur = await getCursor(db, CURSOR);
+      if (cur === null && CURSOR !== V6_CURSOR && deployment.v7) {
+        const old = await getCursor(db, V6_CURSOR);
+        if (old !== null) cur = Math.min(old, deployment.v7.factoryStartBlock - 1);
+      }
       let from = Math.max((cur ?? deployment.factoryStartBlock - 1) + 1, deployment.factoryStartBlock);
       while (from <= safe && !signal.stopped) {
         const to = Math.min(from + env.chunk - 1, safe);

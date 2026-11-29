@@ -1,6 +1,6 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, decodeEventLog, http, parseAbi, type Address, type Hex } from "viem";
 import { factoryAbi, hookAbi, vaultAbi } from "@/shared/abis";
-import { ADDR, D, LEGACY, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolStateSlot, unichainSepolia, type PoolRef } from "@/lib/chain";
+import { ADDR, FACTORIES, factoryOf, D, LEGACY, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolStateSlot, unichainSepolia, type PoolRef } from "@/lib/chain";
 import type { VaultEvent } from "@/lib/types";
 
 const RPC = process.env.RPC_URL || D.rpc;
@@ -68,7 +68,7 @@ type Field = (typeof VIEW_FIELDS)[number];
 export async function readVaultsRpc(addrs: Address[]) {
   const contracts = addrs.flatMap((address) => [
     ...VIEW_FIELDS.map((functionName) => ({ address, abi: vaultAbi, functionName }) as const),
-    { address: LEGACY_VAULTS.includes(address.toLowerCase()) ? (LEGACY.factory as Address) : ADDR.factory, abi: factoryAbi, functionName: "isVault", args: [address] } as const,
+    { address: factoryOf(address), abi: factoryAbi, functionName: "isVault", args: [address] } as const,
   ]);
   const res = await client.multicall({ allowFailure: true, contracts: contracts as never });
   const per = VIEW_FIELDS.length + 1;
@@ -160,7 +160,7 @@ async function ingest(logs: RawLog[], newVaults: string[]) {
     const ts = l.blockTimestamp ? parseInt(l.blockTimestamp, 16) : await blockTs(block);
     const args = jsonArgs(dec.args);
     if (dec.eventName === "VaultCreated") {
-      if (l.address.toLowerCase() !== ADDR.factory.toLowerCase()) continue;
+      if (!FACTORIES.some((f) => f.toLowerCase() === l.address.toLowerCase())) continue;
       const v = String(args.vault).toLowerCase();
       if (cache.vaults.has(v)) continue;
       cache.vaults.set(v, { curator: String(args.curator).toLowerCase(), poolId: String(args.poolId), block, tx: l.transactionHash });
@@ -174,7 +174,7 @@ async function ingest(logs: RawLog[], newVaults: string[]) {
 
 async function scan(head: number) {
   while (cache.scannedTo < head) {
-    const watch = [ADDR.factory.toLowerCase(), ...cache.vaults.keys()];
+    const watch = [...FACTORIES.map((f) => f.toLowerCase()), ...cache.vaults.keys()];
     const ranges: [number, number][] = [];
     for (let a = cache.scannedTo + 1; a <= head && ranges.length < 6; a += CHUNK) ranges.push([a, Math.min(a + CHUNK - 1, head)]);
     const results = await Promise.all(ranges.map(([a, b]) => getLogsRaw(watch, a, b)));

@@ -27,6 +27,19 @@ export interface Deployment {
   patientVault: Address;
   chaserVault: Address;
   recklessVault: Address;
+  /**
+   * v7 (native ETH + ERC20 shares): its own factory on the same hook and mocks, a native ETH/mUSDC pool next to the
+   * v6 pool, and four vaults. Optional: without it the worker runs v6 only.
+   */
+  v7?: {
+    factory: Address;
+    factoryStartBlock: number;
+    nativePoolId: string;
+    erc20PatientVault: Address;
+    erc20ChaserVault: Address;
+    nativePatientVault: Address;
+    nativeChaserVault: Address;
+  };
   /** Earlier deployment (v5), read-only: the worker never keeps it. */
   legacy?: { factory: Address; patientVault: Address; chaserVault: Address; recklessVault?: Address; factoryStartBlock: number };
   mUSDC: Address;
@@ -103,3 +116,11 @@ function normalizeKey(k: string | undefined, name: string): Hex | undefined {
   }
   return h;
 }
+
+/** Every vault of the v7 deployment (empty when the deployment has none). Lowercase. */
+export const v7Vaults = (): string[] =>
+  deployment.v7
+    ? [deployment.v7.erc20PatientVault, deployment.v7.erc20ChaserVault, deployment.v7.nativePatientVault, deployment.v7.nativeChaserVault].map((a) => a.toLowerCase())
+    : [];
+/** Factories the indexer follows: v6 and, when deployed, v7. */
+export const factories = (): Address[] => [deployment.factory, ...(deployment.v7 ? [deployment.v7.factory] : [])];

@@ -3,9 +3,9 @@
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useMemo, useState, type ReactNode } from "react";
 import { formatUnits, maxUint256, parseUnits, type Address } from "viem";
-import { useAccount, useReadContracts } from "wagmi";
+import { useAccount, useBalance, useReadContracts } from "wagmi";
 import { erc20Abi, vaultAbi } from "@/shared/abis";
-import { ADDR, BOND, CHAIN_ID, MAX_REBALANCES, SETTLER_BOUNTY_BPS, TOKENS, maxUsableTick, minUsableTick } from "@/lib/chain";
+import { ADDR, BOND, CHAIN_ID, isNativeVaultPool, MAX_REBALANCES, SETTLER_BOUNTY_BPS, TOKENS, maxUsableTick, minUsableTick } from "@/lib/chain";
 import { fmtDuration, fmtEth, fmtToken, fmtUsd } from "@/lib/format";
 import { alignTick, bondToUsd, tickFromUsd, usdPerEthFromTick } from "@/lib/math";
 import { TxStatus, useTx } from "@/lib/tx";
@@ -24,8 +24,9 @@ const ONE_SHARE = 10n ** BigInt(BOND.decimals);
 const SUGGEST_SHARES = BOND.symbol === "mWETH" ? ONE_SHARE / 10n : 100n * ONE_SHARE;
 const SUGGEST_BOND = BOND.symbol === "mWETH" ? ONE_SHARE / 10n : 200n * ONE_SHARE;
 /** An (amount0, amount1) pair in pool order, each with its own decimals and symbol. */
-const pairStr = (a0: bigint, a1: bigint, sep = " + ") =>
-  `${fmtToken(a0, TOKENS.token0.decimals)} ${TOKENS.token0.symbol}${sep}${fmtToken(a1, TOKENS.token1.decimals)} ${TOKENS.token1.symbol}`;
+const ETH_TOKEN = { symbol: "ETH", decimals: 18 } as const;
+const pairStr = (a0: bigint, a1: bigint, sep = " + ", t0: { symbol: string; decimals: number } = TOKENS.token0) =>
+  `${fmtToken(a0, t0.decimals)} ${t0.symbol}${sep}${fmtToken(a1, TOKENS.token1.decimals)} ${TOKENS.token1.symbol}`;
 
 function parseAmt(s: string, dec: number): bigint | null {
   if (!s.trim()) return null;
@@ -38,8 +39,9 @@ function parseAmt(s: string, dec: number): bigint | null {
 }
 
 /** Reads everything the connected wallet needs for this vault. */
-function useWalletState(vault: Address) {
+function useWalletState(vault: Address, native = false) {
   const { address } = useAccount();
+  const eth = useBalance({ address, chainId: CHAIN_ID, query: { enabled: native && Boolean(address), refetchInterval: 10_000 } });
   const me = address ?? ADDR.factory;
   const r = useReadContracts({
     allowFailure: true,
@@ -53,7 +55,8 @@ function useWalletState(vault: Address) {
     ],
   });
   const v = (i: number) => (r.data?.[i]?.status === "success" ? (r.data[i].result as bigint) : 0n);
-  return { address, bal0: v(0), bal1: v(1), allow0: v(2), allow1: v(3), shares: v(4), refetch: r.refetch, loaded: Boolean(r.data) };
+  // native vault: currency0 is ETH (balance from the wallet, no allowance, sent as msg.value)
+  return { address, bal0: native ? (eth.data?.value ?? 0n) : v(0), bal1: v(1), allow0: native ? maxUint256 : v(2), allow1: v(3), shares: v(4), refetch: r.refetch, loaded: Boolean(r.data) };
 }
 
 export function ActionPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState }) {
@@ -168,7 +171,9 @@ function Faucet() {
 }
 
 function DepositPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState }) {
-  const w = useWalletState(vault.address as Address);
+  const native = isNativeVaultPool(vault.poolId);
+  const t0 = native ? ETH_TOKEN : TOKENS.token0;
+  const w = useWalletState(vault.address as Address, native);
   const tx = useTx();
   const now = useNow(1000);
   const e = epochInfo(vault, now);
@@ -209,12 +214,12 @@ function DepositPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState })
       </Field>
       <div className="rows rounded-2xl bg-bg-2 px-3">
         <Row k="Value at NAV" v={shares ? `${fmtUsd(bondToUsd(valueWei, markPrice(pool)))} · ${fmtBond(valueWei)} ${BOND.symbol}` : "–"} />
-        <Row k="You pay (quote)" v={q ? pairStr(q[0], q[1]) : quote.isFetching ? "quoting…" : "–"} />
-        <Row k="Max with 1% slack" v={q ? `${fmtToken(max0, TOKENS.token0.decimals)} + ${fmtToken(max1, TOKENS.token1.decimals)}` : "–"} />
-        <Row k="Your balances" v={pairStr(w.bal0, w.bal1, " · ")} />
+        <Row k="You pay (quote)" v={q ? pairStr(q[0], q[1], " + ", t0) : quote.isFetching ? "quoting…" : "–"} />
+        <Row k="Max with 1% slack" v={q ? `${fmtToken(max0, t0.decimals)} + ${fmtToken(max1, TOKENS.token1.decimals)}` : "–"} />
+        <Row k="Your balances" v={pairStr(w.bal0, w.bal1, " · ", t0)} />
       </div>
       {reasons.filter((r) => r !== status?.text && !/first deposit yet/.test(r)).map((r) => <Note key={r} tone="warn">{r}</Note>)}
-      {(need0 || need1) && <Note tone="info">You need more {need0 && need1 ? `${TOKENS.token0.symbol} and ${TOKENS.token1.symbol}` : need0 ? TOKENS.token0.symbol : TOKENS.token1.symbol}: mint some below.</Note>}
+      {(need0 || need1) && <Note tone="info">You need more {need0 && need1 ? `${t0.symbol} and ${TOKENS.token1.symbol}` : need0 ? t0.symbol : TOKENS.token1.symbol}{native && need0 ? " (get Unichain Sepolia ETH from a faucet)" : ": mint some below"}.</Note>}
       <div className="flex flex-col gap-2">
         {approve0 && (
           <button className={btn.ghost} disabled={tx.busy} onClick={() => tx.run(`Approve ${TOKENS.token0.symbol}`, { address: TOKENS.token0.address, abi: erc20Abi, functionName: "approve", args: [vault.address as Address, maxUint256] })}>
@@ -230,7 +235,7 @@ function DepositPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState })
           className={btn.primary}
           disabled={tx.busy || !shares || !q || blocking.length > 0 || need0 || need1 || approve0 || approve1}
           onClick={async () => {
-            const rc = await tx.run("Deposit", { address: vault.address as Address, abi: vaultAbi, functionName: "deposit", args: [shares!, max0, max1] });
+            const rc = await tx.run("Deposit", { address: vault.address as Address, abi: vaultAbi, functionName: "deposit", args: [shares!, max0, max1], value: native ? max0 : undefined });
             if (rc) setAmt("");
             w.refetch();
           }}
@@ -270,7 +275,7 @@ function WithdrawPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState }
         <input id="wd-amt" inputMode="decimal" placeholder="0.0" className={inputCls} value={amt} onChange={(x) => setAmt(x.target.value.replace(/[^0-9.]/g, ""))} />
       </Field>
       <div className="rows rounded-2xl bg-bg-2 px-3">
-        <Row k="You receive (approx.)" v={q ? pairStr(q[0], q[1]) : "–"} />
+        <Row k="You receive (approx.)" v={q ? pairStr(q[0], q[1], " + ", isNativeVaultPool(vault.poolId) ? ETH_TOKEN : TOKENS.token0) : "–"} />
       </div>
       <Note tone="info">
         Paid out in kind, never blocked. Leaving mid-epoch forgoes this epoch&apos;s par guarantee; if the vault is ahead of par,
