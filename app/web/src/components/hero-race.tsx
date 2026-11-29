@@ -243,7 +243,7 @@ export function HeroRace() {
             // waiting for the settle history: the empty track and its hurdles, runner at the start, no skeleton
             <svg width={w} height={H} role="img" aria-label={slow ? "Settle history is slow to load" : "Loading the settle history"} className="block">
               <line x1={g.l} x2={w - g.l} y1={y0} y2={y0} stroke="var(--bar)" strokeWidth={2.5} strokeDasharray="4 4" />
-              <text x={g.l} y={y0 + 26} className="fill-ink-3 text-[11px]">{slow ? "settle history is slow right now: open the vault for live numbers" : "the track is par: a passive LP, computed by the pool"}</text>
+              <text x={g.l} y={y0 + 26} className="fill-ink-3 text-[11px]">{slow ? (narrow ? "slow to load: open the vault" : "settle history is slow right now: open the vault for live numbers") : "the track is par: a passive LP, computed by the pool"}</text>
               {Array.from({ length: K }, (_, j) => {
                 const x = g.l + ((j + 1) / (K + 1)) * iw, hw = narrow ? 5 : 8;
                 return (

@@ -6,7 +6,7 @@ import { useOverview } from "@/lib/hooks";
 import { fmtNum, fmtSignedPct, fmtUsd } from "@/lib/format";
 import { markPrice, useUnit } from "@/lib/unit";
 import type { VaultSummary } from "@/lib/types";
-import { Chip, Num, Skeleton, SourceBadge, StatusPill } from "./ui";
+import { Chip, Num, SourceBadge, StatusPill, useSlow } from "./ui";
 import { VaultList, VaultListSkeleton, fmtPts, vaultName, vsPar } from "./vault-list";
 import { IconAlert, IconArrow, IconCheck, IconSnow } from "./icons";
 
@@ -50,16 +50,18 @@ function OverviewScreen() {
   const v = data ? featured(data.vaults) : null;
   const g = v ? vsPar(v, unit) : null;
   const s = data?.stats;
+  const slow = useSlow(!data && !error);
   return (
     <Screen id="s-overview" title="Overview" sub="Live on Unichain Sepolia" action={error ? null : <SourceBadge source={data?.source} head={data?.head} />}>
       {error ? <p className="card mb-2.5 p-4 text-[13px] text-bad">Chain read failed: {(error as Error).message}</p> : null}
+      {slow ? <p className="card mb-2.5 p-4 text-[13px] text-ink-2">The chain read is slow right now. The numbers fill in as soon as it answers.</p> : null}
       <Link href={v ? `/vaults/${v.address}` : "/vaults"} className="card lift block p-4">
         <div className="flex items-center justify-between gap-2 text-[12.5px] text-ink-2">
           <span>{v ? `${vaultName(v)} · you vs par` : "You vs par"}</span>
           {v ? <StatusPill status={v.status} size="sm" /> : null}
         </div>
         <div className="num mt-1.5 text-[38px] font-medium leading-tight tracking-[-0.035em]">
-          {g ? <Num value={fmtPts(g.you)} /> : data ? <span className="text-[17px] text-ink-2">no settle yet</span> : <Skeleton className="mt-1 h-9 w-36" />}
+          {g ? <Num value={fmtPts(g.you)} /> : data ? <span className="text-[17px] text-ink-2">no settle yet</span> : <span className="text-ink-3">–</span>}
         </div>
         <div className="mt-1 flex flex-wrap gap-1.5">
           {v ? (
@@ -84,7 +86,7 @@ function OverviewScreen() {
         ].map(([k, val]) => (
           <div key={k}>
             <dt className="text-[12px] text-ink-2">{k}</dt>
-            <dd className="num mt-0.5 text-[19px] font-medium tracking-[-0.02em]">{val ? <Num value={val} /> : <Skeleton className="mt-1 h-5 w-16" />}</dd>
+            <dd className="num mt-0.5 text-[19px] font-medium tracking-[-0.02em]">{val ? <Num value={val} /> : <span className="text-ink-3">–</span>}</dd>
           </div>
         ))}
       </dl>
@@ -96,7 +98,8 @@ function OverviewScreen() {
 }
 
 function VaultsScreen() {
-  const { data } = useOverview();
+  const { data, error } = useOverview();
+  const slow = useSlow(!data);
   return (
     <Screen
       id="s-vaults"
@@ -108,7 +111,15 @@ function VaultsScreen() {
         </Link>
       }
     >
-      {data ? <VaultList vaults={data.vaults.slice(0, 3)} price={markPrice(data.pool)} compact /> : <VaultListSkeleton rows={3} compact />}
+      {data ? (
+        <VaultList vaults={data.vaults.slice(0, 3)} price={markPrice(data.pool)} compact />
+      ) : slow || error ? (
+        <Link href="/vaults" className="card lift block p-4 text-[13.5px] text-ink-2">
+          The vault list is slow to load right now. <span className="font-medium text-ink">Open all vaults</span>
+        </Link>
+      ) : (
+        <VaultListSkeleton rows={3} compact />
+      )}
     </Screen>
   );
 }
