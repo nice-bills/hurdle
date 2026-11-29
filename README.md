@@ -152,6 +152,7 @@ The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for sc
 ```sh
 ./e2e.sh                                       # everything: build/size, all tests + invariants, both replays, par check, UI data, UI smoke (E2E_LIVE=1 adds a read-only testnet check; E2E_APP=1 the dApp smoke)
 forge test                                     # all suites; the replay is skipped without REPLAY_CSV
+HURDLE_SKIP_GAS=1 forge coverage --report summary --ir-minimum   # the gas-budget asserts are skipped (instrumentation inflates gas)
 # replay a real week through the hook + two vaults (30–60 s), check par against the offchain reference, build the UI data
 REPLAY_CSV=data/weeks/2026-10-31.csv REPLAY_OUT=demo/out/range-week.csv forge test --match-contract ReplayTest -vv
 python3 data/par_check.py data/weeks/2026-10-31.csv demo/out/range-week.csv --twap
@@ -162,6 +163,8 @@ cd demo && python3 -m http.server 8000         # open http://localhost:8000/ui/
 
 Live wallet flow (spends testnet gas, needs the hourly deposit window; not part of `e2e.sh`): fund a throwaway key in a chmod 600 file, then
 `UITEST_KEY_FILE=~/.config/hurdle/uitest.key node app/web/e2e/wallet-flow.mjs` (headless Chromium + injected wallet; mints, swaps, deposits, withdraws on the live dApp; screenshots go to `design/mockups/v2/build/walletflow-<n>.png`).
+
+**Coverage** (`src/`, 2026-11-29, 131 tests): 98.3% lines (473/481) / 73.3% branches (96/131); functions 100%. Per file: hook 97.0% / 83.3%, vault 98.7% / 71.4%, factory 100% / 100%. Uncovered branches are mostly `require` guards and safety early-returns.
 
 ## Limits (known, documented)
 

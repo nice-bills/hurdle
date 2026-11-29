@@ -96,6 +96,35 @@ All figures from `verify.py`. "Archive inputs" uses the state at the end of the 
 - Par: $33,661.61 ($11.60 of fees). Par is 50% ETH, while this deposit was 89% USDC, so par took far more of the price drop.
 - Gap: (34,657.01 - 33,661.61) / 35,416.80 = +281 bp. Versus HODL: -110 bp. It lost to just holding, but fees ($140) and the low ETH share beat the 50/50 par. Direction matters as much as skill here.
 
+## Does it only hold because the market fell?
+
+No. Same method, same pool, three 30-day windows picked from ETH price history (archive `slot0`, sampled every 10 days over the past year): the latest window (ETH down), a window where ETH rose more than 15%, and a flat one (within +/-5%). Non-JIT positions only; ETH move is first-swap spot to last-swap spot.
+
+| Window (UTC) | ETH move | n | Worse than par, by count (95% CI) | Worse than par, by capital | Median gap vs par | Worse than HODL (count) | JIT-like, separate |
+|---|---|---|---|---|---|---|---|
+| 2026-10-30 to 11-28 (down) | -27.2% ($2,261 to $1,646) | 1,089 | 64.7% (61.9 to 67.5) | 54.0% | -9.6 bp | 40.1% | 229 |
+| 2026-08-01 to 08-30 (up) | +29.9% ($1,861 to $2,417) | 661 | 63.1% (59.3 to 66.7) | 75.7% | -8.7 bp | 49.3% | 152 |
+| 2025-12-14 to 2026-01-12 (flat) | -0.7% ($3,115 to $3,092) | 401 | 40.9% (36.2 to 45.8) | 63.9% | +0.5 bp | 34.7% | 926 |
+| **Pooled, all 3** | | **2,151** | **59.8%** | **65.7%** | **-4.6 bp** | | 1,307 |
+
+**Pooled: across the three regimes, 59.8% of concentrated positions (1,286 of 2,151) ended worse than par, 65.7% by capital.**
+
+Reading it honestly:
+- By capital, a majority of dollars lost to par in all three regimes (54%, 76%, 64%), including the flat one. A rising market made it worse by capital, not better.
+- By count, the flat window is the odd one: only 40.9% lost and the median gap is about zero. So "most positions lose" is true in trending months (63 to 65%) but not in a flat month. Quote the capital-weighted share or the trending-month count share, not "two thirds always".
+- The flat window had 926 JIT-like episodes (vs 401 real positions), so its non-JIT count is small and the JIT share of activity is unusually high. The JIT cohort is excluded here as everywhere.
+- The Uniswap protocol fee switch (1/4 of fees) was off at the start of the flat window and switched on inside it (one `SetFeeProtocol` event). The reconstruction replays it, and still matches archive `feeGrowthGlobal` to 5 digits in all three windows; the 400-position fee-model check passes in all three (median 1.0000, share within 5%: 100% / 100% / 99.5%).
+- Older windows look for late collects only 7 days past the window end (`--tail-blocks 50400`); the few positions collected later are dropped as uncollected.
+
+Rerun the other two windows:
+
+```
+python3 research/lp-vs-par/lp_vs_par.py --end-date 2026-08-31 --days 30 --tail-blocks 50400 --tag=-rise
+python3 research/lp-vs-par/lp_vs_par.py --end-date 2026-01-13 --days 30 --tail-blocks 50400 --tag=-flat
+```
+
+Outputs: `lp-vs-par/results-rise.csv`, `summary-rise.json`, `results-flat.csv`, `summary-flat.json`.
+
 ## Assumptions
 
 - **Gas and swap costs ignored.** An LP who wanted par would also have paid to swap into a 50/50 split at open; a one-sided LP would not. This slightly flatters par for one-sided deposits.
@@ -108,7 +137,7 @@ All figures from `verify.py`. "Archive inputs" uses the state at the end of the 
 ## Caveats (read these before quoting)
 
 1. **Survivorship by construction.** The headline is "opened and closed inside the window". That is what was asked, but it excludes long-lived positions and positions still open. Positions with several adds or partial removals are also excluded (125 NFTs with several adds, 5 with partial removals, 22 direct episodes), as are 428 NFTs opened before the window and 351 still open. If long-lived positions behave differently, this is not "all LPs".
-2. **Market regime.** ETH fell about 26% over the window (about $2,230 to $1,641). Par (half ETH) beats an all-ETH range order in a falling market, and many positions are one-sided. Neither the direction nor the size of this effect carries over to a rising or flat month. Compare against HODL (40.1% worse, by count) for a direction-neutral view. Rerun on another window before claiming "typically".
+2. **Market regime.** ETH fell about 27% over the headline window, and par (half ETH) beats an all-ETH range order in a falling market. The regime table above reruns a rising (+30%) and a flat (-0.7%) month: by capital the result holds in all three (54%, 76%, 64% worse), by count it holds in trending months (63 to 65%) but not in the flat one (41%). Compare against HODL for a direction-neutral view.
 3. **Short positions dominate counts.** Median duration is 7.6 hours. 78% of positions under an hour lose to par by count; by capital, long positions (7 days or more) mostly win (35% worse), while by count they mostly lose (75% worse). Both views are in the table above.
 4. **Wallet-level netting is invisible.** One economic LP may hold several NFTs, and some "positions" are vault or bot internals. Counts are positions, not people.
 5. **Ties.** Positions with exactly the HODL outcome (one-sided, never in range, no fees) are counted as "not worse than HODL". The HODL median of exactly 0.0 bp is because of those, not a bug.

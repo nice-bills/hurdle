@@ -152,3 +152,76 @@ Most judge-visible in a function-level read: L1, L2 (the `"NATIVE"` line is in t
 | 5 | Native ETH support in the vault (L2) plus a native-pool fixture test, as new vaults on the v6 hook (no hook redeploy) | 4–6 | +0.5 Impact, +0.1 Execution (removes the `"NATIVE"` line the judge would quote) | ~0.1 |
 
 Ranked by points per hour: 2, 1, 4, 3, 5. Runner-up: lift vault branch coverage from 71% to 90%+ (the expectRevert guards plus scenarios for lines 763 and 542) and make `forge coverage` exit green. About 2 h, +0.15 Execution. Also cheap: U9 and U10 (pin the numbers, 15 minutes each), and run a slice of the replay by default (U6, 1 h), so the headline "never below par" is in `forge test`.
+
+## Path to 4.5
+
+Target: 4.5 or higher in Original, Execution, Impact and Functionality by Dec 3 (about 3.5 days, about 30 working hours).
+
+Assumed to land, already in flight:
+- fixes 1, 2 and 4 (proof tests H1, U3, U1, U13, U5, plus the README dynamic-fee fix);
+- fix 5 (native ETH vaults);
+- research/lp-vs-par.md (64.7% of 1,089 real v3 ETH/USDC positions ended below par, 54% by capital; two more regimes coming).
+
+Starting point with those counted: **Original 4.25, Execution 3.85, Impact 3.6, Functionality 4.0.**
+
+### Redeploy rule (decide once)
+- **The v6 hook and pool stay.** Every vault-only change below goes into ONE v7 bundle: a new `HurdleVault` and `HurdleVaultFactory` on the existing v6 hook and pool. The 10-minute TWAP history is already there. Cost: about 3 h (deploy script, `app/shared/deployment-1301.json`, worker and keeper config, README table).
+- **Any hook change** (item 8) needs a new mined hook address, a new pool, a 10-minute warm-up, new vaults and new app config. Cost: about 5 h plus the risk of the live story resetting. Do it only if items 1–7 are green by the evening of Dec 1.
+- Freeze contracts on **Dec 2 at 12:00 UTC**. Then run the v7 deploy, a full `e2e.sh`, and at least one live settle cycle before Dec 3.
+
+### What separates 4.0 from 4.5+, per category (strict judge)
+
+**Original (4.25 now, needs +0.25).** At 4.0 to 4.25, "the novelty is in the vault; the hook is a v3 oracle". At 4.5+, the hook itself is a primitive nobody else ships and other protocols could use. The judge has to see a v4-native piece that does not exist in Arrakis, Gamma, Bunni or the v3 oracle. The data (lp-vs-par) shows the problem is real but does not make the mechanism newer. Reachable: **yes, 4.5**, via item 7 (and item 8 if time allows) plus the pitch line "the first onchain hurdle rate for LPs".
+
+**Execution (3.85 after the in-flight fixes, needs +0.65).** At 4.0, "careful engineering, good tests, light hook". At 4.5+, a meaningful v4-primitive use visible at function level, near-complete branch coverage, and every headline claim pinned by a test in the default suite. Today a judge reading `_redeploy` sees three separate `manager.unlock` calls (remove, swap, add), each moving real tokens. That is the opposite of flash accounting. Reachable: **yes, 4.5**, with items 3, 6 and 7.
+
+**Impact (3.6 after native ETH and the data, needs +0.9).** At 4.0, "a real problem, measured, works on the main pool type". At 4.5+, it is usable at scale by real pools and real LPs without heroic migration, and the economics work for the curator, who is the side that must opt in. The data now covers market size and LP pain. Still standing:
+- L1: a new hooked pool is required, so liquidity must migrate;
+- L10: non-transferable shares;
+- curator economics are unproven (does carry repay the cost of a 2–10% idle bond?);
+- L4: the fee-tier calibration is untested off 0.05%.
+
+Reachable: **no, realistic 4.0–4.25** (see "Can't reach in time").
+
+**Functionality (4.0, needs +0.5).** At 4.0, "live, but synthetic flow and no carry shown live". At 4.5+, the whole loop has run live (deposit by a third party, a beat with carry, a miss paid, a fire and park, a reclaim), on flow a judge accepts as market-like, with green CI. Reachable: **yes, 4.5**, with items 5 and 6 and the v7 deploy including a native-ETH vault.
+
+### Ranked build list
+
+| Rank | Build | Hours | Files | Redeploy? | Expected gain |
+|---|---|---|---|---|---|
+| 1 | **Put lp-vs-par at the top of the pitch.** One table in the README "Why": 64.7% / 54% below par, median −9.6 bp, plus the two new regimes when they land. Link it from IDEA.md and `/integrate`. | 1 | README.md, IDEA.md, app/web (copy only, after Presentation freeze rules) | No | Impact +0.25 |
+| 2 | **Curator economics.** From the replay CSVs: carry earned / bond posted per week (Patient 0.40% carry on a 10% bond ≈ 4% weekly return on bond in the range week), break-even bond yield, and what happens across the 3 regimes. One table, plus the honest loss case (Patient fired in the down week). This answers "why would a curator opt in". | 2 | research/curator-economics.md (new), demo/build_json.py (read-only reuse), README.md | No | Impact +0.25 |
+| 3 | **Single-unlock rebalance (flash accounting).** `_redeploy` does remove, swap and add inside ONE `unlockCallback` action. Deltas net in the PoolManager and only the final balance is settled with `_resolve`; there are no intermediate transfers. Test: `test_rebalanceSingleUnlock_netsDeltas` (asserts one `unlock`, token transfers ≤ 2, same resulting position as the current code), and gas before/after. Keep `_swapToRatio`'s bounds unchanged. | 5 | src/HurdleVault.sol (`_redeploy`, `_swapToRatio`, `unlockCallback`), test/HurdleVault.t.sol, test/audit/Audit2Regression.t.sol (rerun K tests) | v7 vaults (bundle) | Execution +0.3 |
+| 4 | **ERC20 shares with a curator block.** Make shares ERC20; `transfer`/`transferFrom` revert when `from` or `to` is the curator or `address(0)`. `deficit` is aggregate over depositor shares, so depositor-to-depositor moves change nothing, and `_excluded()` is untouched. Tests: `test_transferBetweenDepositorsKeepsDeficitPerShare`, `test_curatorCannotSendOrReceive`, plus an invariant handler action `transfer`. Removes L10. | 4 | src/HurdleVault.sol, src/IHurdleVault.sol, test/invariant/Handler.sol, test/V4Features.t.sol (or a new V5Features.t.sol) | v7 vaults (bundle) | Impact +0.25 |
+| 5 | **Market-like live flow plus a live carry epoch.** The worker keeper replays a scaled hour of real mainnet ETH/USDC swaps from `data/weeks/*.csv` instead of fixed round trips, and the curator bot keeps Chaser in range. Then capture one live epoch where Chaser beats par and `Settled.take > 0`, and a third-party deposit and withdraw through the dApp (`app/web/e2e/wallet-flow.mjs`). Add the tx links to the README story. | 5 (+ wall-clock waiting) | app/worker (keeper flow source), script/Keeper.s.sol, README.md | No (runs on v6, then v7) | Functionality +0.35 |
+| 6 | **Branch coverage 71% → 90%+, green coverage, CI.** expectRevert tests for the vault guards (192, 201, 213, 218, 257, 337–339, 366, 786, …), scenario tests for 763 (`test_swapBandsDisjointRerangesWithoutSwap`) and 542 (`test_shortfallWithNoDepositorsIsNoop`), and hook 186/189. Make `test_gasOverheadOfHookSwap` skip under coverage. Add a GitHub Actions workflow running `forge test` plus a committed replay slice (U6), so "never below par" is in the default suite. Badge in the README. | 3 | test/HurdleVault.t.sol, test/HurdleHook.t.sol, test/Replay.t.sol + data fixture, .github/workflows/test.yml | No | Execution +0.2, Functionality +0.1 |
+| 7 | **`HurdleOracle` as a composable base hook.** Move `_write`, `consult`, `twapTick`, `referenceTick` and `referenceFeeGrowth` into `abstract contract HurdleOracle is BaseHook` with internal `_hurdleBeforeSwap` / `_hurdleAfterInitialize`. `HurdleHook` becomes a thin subclass, with identical bytecode behaviour, proven by running the existing hook tests on it. Add `HurdleDynamicFeeHook` (an example: oracle plus a volatility fee via `updateDynamicLPFee`) and a test showing a vault settles correctly on it. The answer to L1 then reads: "any v4 hook can inherit the benchmark, so Hurdle is not one pool's hook". The factory needs an allowlist of oracle hooks (owner-less: set in the constructor). | 6 | src/HurdleOracle.sol (new), src/HurdleHook.sol (refactor, NOT redeployed), src/examples/HurdleDynamicFeeHook.sol (new), test/HurdleOracleCompose.t.sol (new), src/HurdleVaultFactory.sol | Live hook: no (the v6 hook is behaviourally identical, so leave it). The factory allowlist is part of the v7 bundle. Deploying the example hook live is optional (+2 h, new pool). | Original +0.25, Impact +0.25, Execution +0.1 |
+| 8 | **Par history in the hook (stretch).** Store block-open `feeGrowthGlobal0/1` in each ring observation, and add `parBetween(secondsAgo0, secondsAgo1)`, so any contract (another vault, a lending market, a dashboard) can read a manipulation-resistant passive-LP return for any recent window. That is an "LP hurdle-rate oracle", which no protocol has. Gas: +2 SSTOREs only on ring writes (≥ 60 s apart), not every block. | 8 + 5 redeploy | src/HurdleHook.sol / HurdleOracle.sol, test/HurdleHook.t.sol, script/DeployHurdleHook.s.sol, app config | **Full redeploy** (hook, pool, vaults, app) | Original +0.25, Execution +0.15 |
+| 9 | **v7 bundle deploy.** Items 3 and 4, fix 5 (native ETH, plus a native-ETH pool on the v6 hook with its own 10-minute warm-up), and the factory allowlist from item 7. Rerun invariants (`HurdleInvariant`, `NoiseNeutrality`) at a higher run count first. | 3 + 1 regression | script/DeployVaults.s.sol, script/out/, app/shared/deployment-1301.json, README.md | This is the redeploy | Unlocks the gains of 3, 4, 5 and fix 5 |
+| 10 | Fee-tier calibration on a real 0.3% week (L4): run the fee-cap python on Uniswap v3 ETH/USDC 0.3% and publish p99 hourly fee APR against the scaled cap. | 4 | data/, research/fee-cap.md | No (doc). A per-tier cap argument would go in v7. | Impact +0.1 |
+| 11 | Numeraire flag (`numeraireIs0`, L3) | 3 | src/HurdleVault.sol, tests | v7 | Impact +0.1 |
+| 12 | Deposit queue / zap periphery (L8) | 6 | src/periphery/ (new) | No | Impact +0.1 |
+
+**Recommended cut:**
+- Do 1–7 and 9: about 1 + 2 + 5 + 4 + 5 + 3 + 6 + 4 = **30 h**.
+- Item 8 only if 1–7 are done by Dec 1 evening. Expect to cut it.
+- Items 10–12 are cut. Say so in Limits, with the fix named; a judge marks down an unexplained limit more than an acknowledged one with a named fix.
+
+### Projected scores after the recommended cut
+
+| Category | Now (with in-flight) | After 1–7 + 9 | With item 8 |
+|---|---|---|---|
+| Original | 4.25 | **4.5** | 4.75 |
+| Execution | 3.85 | **4.5** | 4.6 |
+| Impact | 3.6 | **4.1–4.25** | 4.25 |
+| Functionality | 4.0 | **4.5** | 4.5 (risk: a redeploy resets the live story) |
+
+### Can't reach 4.5 in time, and why
+- **Impact stays near 4.0–4.25.** It cannot reach 4.5 by Dec 3, for structural reasons that code cannot fix in 3 days:
+  1. **Liquidity must move to a hooked pool.** v4 hooks are fixed per pool at initialization, so the deep existing pools (all v3 pools, hookless v4 pools, pools with other hooks) can never host a Hurdle vault. Item 7 lets new hooks include the benchmark, but it does not reach the pools where the liquidity is today. A strict judge weighs "how big the market is" against what it can actually reach.
+  2. **The curator must lock capital.** The bond is 2–10% of AUM, idle in token1. Item 2 shows the replay return on bond, but over two to five weeks of one pair. That is not evidence that curators will opt in, and no curator has.
+  3. **No external human audit** of high-impact custom accounting (shares, deficit, shortfall gross-up). A judge will not credit "at scale" for depositor-guarantee money without one, and the README says so.
+  4. **The wash residual on idle vaults (L6) and the fee-tier calibration (L4)** stay open unless items 10 and 11 land, and they are cut.
+- **Functionality at 4.5 depends on wall-clock time.** A live carry epoch needs the price to stay in Chaser's range for a full epoch under market-like flow. If the v7 deploy slips past Dec 2, there may be no clean live cycle on v7. Fallback: keep the v6 story as the live evidence and present v7 as "deployed, first settles running".
+- **Item 8 is likely out.** A hook redeploy costs the 10-minute warm-up plus a reset of the live story and of the app configuration, two days before the deadline. The gain (+0.25 Original) is not worth risking Functionality.
+- **Regression risk.** Items 3 and 4 touch accounting-adjacent code after three model audits. Mitigation: the existing 23 invariants plus `testFuzz_noiseNeutrality` at higher runs (`FOUNDRY_INVARIANT_RUNS=512`) before the v7 freeze. If item 4's invariant fails at all, drop ERC20 and keep L10 documented: −0.25 Impact, but no broken guarantee.
