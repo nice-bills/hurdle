@@ -225,16 +225,46 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 .tick-out { animation: tickOut 0.2s var(--ease-out) forwards; pointer-events: none; }
 @keyframes tickOut { to { opacity: 0; transform: translateY(-0.35em); } }
 
-/* transaction progress (components/tx-status.tsx) */
-.tx-pop { animation: txPop 0.42s var(--ease-out) backwards; }
-@keyframes txPop { 0% { opacity: 0; transform: scale(0.4); } 60% { opacity: 1; transform: scale(1.12); } 100% { transform: scale(1); } }
-.tx-ring { animation: txRing 0.9s var(--ease-out) 0.12s forwards; opacity: 0; }
-@keyframes txRing { 0% { opacity: 0.45; transform: scale(1); } 100% { opacity: 0; transform: scale(2.4); } }
-.tx-shake { animation: txShake 0.42s var(--ease-out); }
-@keyframes txShake { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
-.tx-sweep { background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--ink) 28%, transparent), transparent); animation: txSweep 1.5s var(--ease-in-out) infinite; }
-@keyframes txSweep { from { transform: translateX(-100%); } to { transform: translateX(200%); } }
-@media (prefers-reduced-motion: reduce) { .tx-sweep, .tx-ring { display: none; } }
+/* transaction progress (components/tx-status.tsx). Every state change is also a colour/icon change, so reduced
+   motion still reads; there the movement becomes an opacity pulse (overrides the global reduce rule below). */
+.tx-card-in { animation: txCardIn 0.32s var(--ease-out) backwards; }
+@keyframes txCardIn { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+.tx-title-in { animation: txTitleIn 0.28s var(--ease-out) backwards; }
+@keyframes txTitleIn { from { opacity: 0; transform: translateY(5px); } }
+/* each step change: the badge and the new node pop (a haptic-like bounce) */
+.tx-badge-in { animation: txPop 0.46s var(--ease-out) backwards; }
+.tx-node-in { animation: txPop 0.42s var(--ease-out) backwards; }
+@keyframes txPop { 0% { opacity: 0.4; transform: scale(0.72); } 55% { opacity: 1; transform: scale(1.12); } 100% { transform: scale(1); } }
+/* waiting: the ring turns around the badge, the icon moves with the phase */
+.tx-orbit { color: var(--ink); animation: txSpin 1.1s linear infinite; }
+@keyframes txSpin { to { transform: rotate(360deg); } }
+.tx-bob { display: block; animation: txBob 1.3s var(--ease-in-out) infinite; }
+@keyframes txBob { 50% { transform: translateY(-3px) rotate(-6deg); } }
+.tx-tumble { display: block; animation: txTumble 1.6s var(--ease-in-out) infinite; }
+@keyframes txTumble { 0%, 20% { transform: rotate(0deg); } 50%, 70% { transform: rotate(120deg); } 100% { transform: rotate(120deg); } }
+/* the active node breathes a halo; the connector ahead of it flows */
+.tx-halo { animation: txHalo 1.5s var(--ease-out) infinite; }
+@keyframes txHalo { 0% { opacity: 0.9; transform: scale(0.75); } 100% { opacity: 0; transform: scale(1.5); } }
+.tx-flow { background: linear-gradient(90deg, transparent 0%, var(--ink) 45%, transparent 90%); opacity: 0.55; animation: txFlow 1.2s linear infinite; }
+@keyframes txFlow { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+/* done: two rings and a ray burst, once */
+.tx-ripple { opacity: 0; animation: txRipple 1s var(--ease-out) 0.1s; }
+.tx-ripple-2 { animation-delay: 0.32s; }
+@keyframes txRipple { 0% { opacity: 0.5; transform: scale(1); } 100% { opacity: 0; transform: scale(2.1); } }
+.tx-ray { top: -36px; opacity: 0; animation: txRay 0.7s var(--ease-out) 0.12s; }
+@keyframes txRay { 0% { opacity: 1; transform: translateY(14px) scaleY(0.4); } 60% { opacity: 1; } 100% { opacity: 0; transform: translateY(-4px) scaleY(1); } }
+/* failed: one shake */
+.tx-shake { animation: txShake 0.45s var(--ease-out); }
+@keyframes txShake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .tx-orbit { animation: txBreathe 1.4s ease-in-out infinite !important; }
+  .tx-halo { animation: txBreathe 1.4s ease-in-out infinite !important; transform: scale(1.2); }
+  .tx-flow { animation: txBreathe 1.4s ease-in-out infinite !important; transform: none; }
+  .tx-bob, .tx-tumble, .tx-ripple, .tx-ray { animation: none !important; }
+  .tx-badge-in, .tx-node-in, .tx-card-in, .tx-title-in { animation: txFade 0.25s ease !important; }
+}
+@keyframes txBreathe { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; } }
+@keyframes txFade { from { opacity: 0; } }
 
 /* pressable cards: lift on hover (pointer devices only), give on press */
 .lift { transition: transform 0.2s var(--ease-out), box-shadow 0.2s ease; }
