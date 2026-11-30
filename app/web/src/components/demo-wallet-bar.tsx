@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAccount, useBalance, useDisconnect } from "wagmi";
 import { CHAIN_ID } from "@/lib/chain";
-import { DEMO_WALLET_ID, exportDemoKey, resetDemoWallet } from "@/lib/demo-wallet";
+import { DEMO_WALLET_ID, demoKeyPersisted, exportDemoKey, resetDemoWallet } from "@/lib/demo-wallet";
 
 const WORKER = process.env.NEXT_PUBLIC_WORKER_URL || "https://hurdle-worker.onrender.com";
 
@@ -62,7 +62,7 @@ export function DemoWalletBar() {
           : bal.isSuccess && bal.data.value === 0n
             ? "No ETH for gas yet."
             : null;
-  const chip = "rounded-full bg-bg-2 px-3 py-1.5 text-[12.5px] font-medium text-ink";
+  const chip = "inline-flex min-h-11 items-center rounded-full bg-bg-2 px-4 text-[13px] font-medium text-ink";
 
   return (
     <div className="mx-auto max-w-[1240px] px-4 pb-2 sm:px-6">
@@ -88,6 +88,12 @@ export function DemoWalletBar() {
           </span>
         </div>
         {status && <p className="mt-1.5 text-ink-2" role="status">{status}</p>}
+        {!demoKeyPersisted() && (
+          <p className="mt-1.5 text-bad" role="status">
+            This browser blocks storage (private mode?). The key is kept only until you close or reload this page. Export it now if you need it.
+          </p>
+        )}
+        <p className="mt-1.5 text-[12.5px] text-ink-3">Safari can erase site storage after about 7 days without a visit, so export the key if you want to keep this wallet.</p>
         {key && (
           <div className="mt-2 flex items-center gap-2 rounded-xl bg-bg-2 px-3 py-2">
             <code className="min-w-0 flex-1 break-all font-mono text-[11.5px] text-ink">{key}</code>

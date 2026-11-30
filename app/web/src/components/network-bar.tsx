@@ -16,7 +16,7 @@ export function NetworkBar() {
           type="button"
           disabled={isPending}
           onClick={() => switchChain({ chainId: CHAIN_ID })}
-          className="shrink-0 rounded-full bg-ink px-4 py-2 text-[13px] font-medium text-bg disabled:opacity-60"
+          className="shrink-0 inline-flex min-h-11 items-center rounded-full bg-ink px-4 text-[13px] font-medium text-bg disabled:opacity-60"
         >
           {isPending ? "Switching…" : "Switch network"}
         </button>
