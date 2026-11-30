@@ -1,8 +1,13 @@
 "use client";
 
+import { useEffect } from "react";
 import { btn } from "@/components/ui";
+import { CHUNK_FAILURE, reloadOnceForChunkFailure } from "@/components/chunk-recovery";
 
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const stale = CHUNK_FAILURE.test(`${error.name} ${error.message}`);
+  // a stale build after a deploy: reload once into the new one instead of showing an error
+  useEffect(() => { if (stale) reloadOnceForChunkFailure(); }, [stale]);
   return (
     <div className="pt-24 text-center">
       <h1 className="text-[24px] font-semibold">Something broke on our side.</h1>

@@ -25,6 +25,7 @@ export function VaultView({ address }: { address: string }) {
   if (error && !data)
     return (
       <div className="py-16">
+        <h1 className="mb-4 text-[clamp(1.9rem,4vw,2.4rem)] font-medium leading-tight tracking-[-0.04em]">Vault {short(address, 3)}</h1>
         <Note tone="bad">
           {/not a Hurdle vault/.test((error as Error).message)
             ? `${address} is not a vault created by the Hurdle factory.`
@@ -33,7 +34,7 @@ export function VaultView({ address }: { address: string }) {
         <Link href="/vaults" className="mt-4 inline-block font-medium hover:underline">Back to vaults</Link>
       </div>
     );
-  if (isLoading || !data) return <VaultSkeleton />;
+  if (isLoading || !data) return <VaultSkeleton address={address} />;
   return <Loaded d={data} />;
 }
 
@@ -395,11 +396,12 @@ function EventFeed({ events, unit, price, wethIs0 }: { events: VaultEvent[]; uni
   );
 }
 
-function VaultSkeleton() {
+function VaultSkeleton({ address }: { address: string }) {
   return (
     <div className="pt-8" aria-busy="true" aria-label="Loading vault">
       <Skeleton className="h-4 w-32" />
-      <Skeleton className="mt-4 h-9 w-64" />
+      {/* a real heading while data loads: never an empty page title for screen readers, tests or a slow connection */}
+      <h1 className="mt-4 text-[clamp(1.9rem,4vw,2.4rem)] font-medium leading-tight tracking-[-0.04em] text-ink-3">Vault {short(address, 3)}</h1>
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)}
       </div>

@@ -206,7 +206,7 @@ function hardenMetaMask(c: Record<string, any>, config: any) {
           this.onChainChanged?.(numberToHex(params.chainId));
           return chain;
         }
-        await new Promise((r) => setTimeout(r, 500));
+        await new Promise((r) => setTimeout(r, 100));
       }
       throw new SwitchChainError(new SwitchTimeoutError());
     },
