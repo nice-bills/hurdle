@@ -7,12 +7,19 @@ const lowFlag = (wei: bigint | null) => low(wei) === true;
 import { state } from "./state.js";
 import type { Db } from "./db.js";
 import { makeDrip } from "./drip.js";
+import { makeClientLog } from "./clientlog.js";
 
 export function startHealth(db?: Db) {
   const drip = db ? makeDrip(db) : null;
+  const clog = db ? makeClientLog(db) : null;
   const server = createServer((req, res) => {
     if (drip && (req.url === "/drip" || req.url === "/drip/")) {
       void drip(req, res);
+      return;
+    }
+    const p = (req.url ?? "").split("?")[0].replace(/\/$/, "");
+    if (clog && (p === "/log" || p === "/logs")) {
+      void clog(req, res);
       return;
     }
     if (req.url === "/healthz" || req.url === "/healthz/" || req.url === "/") {
