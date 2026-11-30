@@ -3,6 +3,7 @@ import { Host_Grotesk, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { Footer, Header, TabBar } from "@/components/shell";
+import { WalletBanner } from "@/components/wallet-banner";
 import { MotionRoot } from "@/components/motion";
 
 const sans = Host_Grotesk({ subsets: ["latin"], variable: "--font-host", display: "swap", weight: ["400", "500", "600", "700"] });
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             Skip to content
           </a>
           <Header />
+          <WalletBanner />
           <main id="main" className="mx-auto w-full max-w-[1240px] px-4 sm:px-6">
             {children}
           </main>

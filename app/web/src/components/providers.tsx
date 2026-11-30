@@ -27,7 +27,13 @@ const connectors = connectorsForWallets(
         { groupName: "Other", wallets: [injectedWallet, braveWallet] },
       ]
     : [{ groupName: "Browser wallets", wallets: [injectedWallet, rabbyWallet, braveWallet] }],
-  { appName: "Hurdle", projectId: wcId || "hurdle-injected-only" },
+  {
+    appName: "Hurdle",
+    appDescription: "Curators that beat par or pay. A Uniswap v4 hook and vault on Unichain Sepolia.",
+    appUrl: "https://hurdle-app.onrender.com",
+    appIcon: "https://hurdle-app.onrender.com/icon.svg",
+    projectId: wcId || "hurdle-injected-only",
+  },
 );
 
 export const wagmiConfig = createConfig({
