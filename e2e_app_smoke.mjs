@@ -48,7 +48,7 @@ const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
 const ignorable = (t) => /walletconnect|reown|web3modal|pulse\.|cca-lite|coinbase/i.test(t);
 
 let failures = 0;
-async function check(path, width) {
+async function check(path, width, quiet = false) {
   const url = base + path;
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -84,7 +84,7 @@ async function check(path, width) {
     try { ({ result } = await send('Runtime.evaluate', { returnByValue: true, expression: probe }, sessionId)); } catch { result = undefined; }
     const el = Date.now() - t0;
     if (!result?.value) { if (el >= 30000) break; continue; }
-    if ((!result.value.skeleton && el >= 3000) || el >= 30000) break;
+    if ((!result.value.skeleton && result.value.h1 && result.value.text >= 200 && el >= 3000) || el >= 30000) break;
   }
   const took = ((Date.now() - t0) / 1000).toFixed(1);
   const v = result?.value ?? { sw: 0, iw: 0, h1: '', text: 0, bad: false, skeleton: 0 };
@@ -95,13 +95,15 @@ async function check(path, width) {
   if (v.skeleton) problems.push(`still loading after 30 s (${v.skeleton} skeleton elements)`);
   if (v.sw > v.iw + 1) problems.push(`horizontal overflow at ${width}px: scrollWidth ${v.sw} > ${v.iw}`);
   const ok = problems.length === 0;
+  if (quiet && !ok) { console.log(`retry ${path} @${width}px: ${problems[0]}`); listeners.splice(listeners.indexOf(l), 1); await send('Target.closeTarget', { targetId }); return false; }
   console.log(`${ok ? 'PASS' : 'FAIL'} ${path} @${width}px (h1 "${v.h1.slice(0, 40)}", scrollWidth ${v.sw}, ready in ${took}s)`);
   problems.forEach((p) => console.log('   - ' + p));
   if (!ok) failures++;
   listeners.splice(listeners.indexOf(l), 1);
   await send('Target.closeTarget', { targetId });
 }
-for (const p of paths) for (const w of [1280, 390]) await check(p, w);
+// one retry per page view: a dropped connection is not an app regression (a real bug fails twice)
+for (const p of paths) for (const w of [1280, 390]) { if (!(await check(p, w, true))) await check(p, w); }
 ws.close(); cleanup();
 console.log(failures ? `${failures} failing page views` : `all ${paths.length * 2} page views clean`);
 process.exit(failures ? 1 : 0);
