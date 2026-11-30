@@ -134,9 +134,7 @@ export function hardenWalletConnect(create: CreateConnectorFn): CreateConnectorF
         try {
           const provider = (await this.getProvider()) as WcProvider | undefined;
           if (provider) {
-            // @walletconnect/ethereum-provider echoes every wallet chainChanged back as wallet_switchEthereumChain with an
-            // UNPREFIXED chain id ("1", "515"): wrong chain, wrong format. The wallet already switched; never echo.
-            (provider as unknown as { switchEthereumChain: () => void }).switchEthereumChain = () => {};
+            patchWalletConnectProvider(provider);
             watched.add({ connector: this, provider, config: config as unknown as Config });
             listen();
           }
@@ -220,5 +218,71 @@ function hardenMetaMask(c: Record<string, any>, config: any) {
       }
       throw new SwitchChainError(new SwitchTimeoutError());
     },
+  };
+}
+
+export class WalletReconnectNeeded extends Error {
+  constructor() {
+    super("Reconnect your wallet: disconnect it, connect again, then retry.");
+    this.name = "WalletReconnectNeeded";
+  }
+}
+/** True if `e` or anything in its cause chain is a WalletReconnectNeeded. */
+export function needsReconnect(e: unknown): boolean {
+  for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) if (x instanceof WalletReconnectNeeded || x.name === "WalletReconnectNeeded") return true;
+  return false;
+}
+
+const DEFAULT_METHODS = ["eth_sendTransaction", "eth_signTransaction", "eth_sign", "personal_sign", "eth_signTypedData", "eth_signTypedData_v4", "wallet_switchEthereumChain", "wallet_addEthereumChain"];
+type Eip155Rpc = { namespace?: { methods?: string[] } } | undefined;
+
+/**
+ * Sessions restored after a reload can leave @walletconnect/universal-provider's eip155 namespace without `methods`
+ * (they come from the dapp's connect() options, which a restored session never ran). The next eth_sendTransaction then
+ * throws "undefined is not an object (evaluating 'this.namespace.methods.includes')". Fill them from the session.
+ */
+export function repairNamespace(provider: WcProvider & { session?: { namespaces?: Record<string, { methods?: string[] }> } }): boolean {
+  const rp = (provider.signer as unknown as { rpcProviders?: Record<string, Eip155Rpc> } | undefined)?.rpcProviders?.eip155;
+  if (!rp?.namespace) return false;
+  if (!Array.isArray(rp.namespace.methods)) {
+    const m = provider.session?.namespaces?.eip155?.methods;
+    rp.namespace.methods = Array.isArray(m) && m.length ? [...m] : [...DEFAULT_METHODS];
+  }
+  return true;
+}
+
+/**
+ * Hardening on the WalletConnect provider instance:
+ *  - its own chainChanged echo (`wallet_switchEthereumChain` with an UNPREFIXED id like "1"/"515" sent TO the wallet) is replaced
+ *    by a local default-chain update: the wallet already switched, nothing is sent to it;
+ *  - request() repairs a namespace without methods, retries once, and otherwise says "Reconnect your wallet".
+ */
+export function patchWalletConnectProvider(provider: WcProvider) {
+  const p = provider as WcProvider & { __hurdlePatched?: boolean; switchEthereumChain?: (id: number) => void };
+  if (p.__hurdlePatched) return;
+  p.__hurdlePatched = true;
+  p.switchEthereumChain = (id: number) => {
+    try {
+      (p.signer as unknown as { setDefaultChain?: (c: string) => void } | undefined)?.setDefaultChain?.(`eip155:${id}`);
+    } catch {}
+  };
+  const orig = p.request.bind(p) as (a: { method: string; params?: unknown[] }, e?: unknown) => Promise<unknown>;
+  p.request = async (args: { method: string; params?: unknown[] }, expiry?: unknown) => {
+    repairNamespace(p as never);
+    try {
+      return await orig(args, expiry);
+    } catch (err) {
+      if (/namespace|not approved|not configured/i.test(String((err as Error)?.message ?? err)) && !/user rejected/i.test(String((err as Error)?.message))) {
+        if (repairNamespace(p as never)) {
+          try {
+            return await orig(args, expiry);
+          } catch (e2) {
+            if (!/namespace/i.test(String((e2 as Error)?.message))) throw e2;
+          }
+        }
+        throw new WalletReconnectNeeded();
+      }
+      throw err;
+    }
   };
 }

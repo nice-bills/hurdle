@@ -7,7 +7,7 @@ import { useAccount } from "wagmi";
 import { getAccount, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { wagmiConfig } from "@/components/providers";
 import { CHAIN_ID, txUrl } from "./chain";
-import { isSwitchTimeout, refreshWalletChain } from "./wallet-chain";
+import { isSwitchTimeout, needsReconnect, refreshWalletChain } from "./wallet-chain";
 import { decodeError, type DecodedError } from "./errors";
 
 export type TxPhase = "idle" | "simulating" | "signing" | "pending" | "confirmed" | "failed";
@@ -87,6 +87,10 @@ export function useTx() {
         for (const ms of [1500, 4000, 8000, 15000]) setTimeout(() => qc.invalidateQueries(), ms);
         return rc;
       } catch (e) {
+        if (needsReconnect(e)) {
+          setState({ phase: "failed", label, error: { title: "Reconnect your wallet", detail: "This wallet session is out of date. Disconnect it from the wallet button, connect again, then retry." } as DecodedError });
+          return null;
+        }
         if (e instanceof WalletNoAnswer) {
           setState({ phase: "failed", label, error: { title: "No answer from your wallet", detail: "The request never showed up. Tap the button to try again. If a request appears in the wallet later, reject it first." } as DecodedError });
           return null;
