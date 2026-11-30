@@ -7,6 +7,7 @@ import { useAccount } from "wagmi";
 import { getAccount, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { wagmiConfig } from "@/components/providers";
 import { CHAIN_ID, txUrl } from "./chain";
+import { isSwitchTimeout, refreshWalletChain, trustWalletChain } from "./wallet-chain";
 import { decodeError, type DecodedError } from "./errors";
 import { AnimatePresence, motion } from "motion/react";
 import { IconAlert, IconExternal } from "@/components/icons";
@@ -28,8 +29,17 @@ export function useTx() {
         const acct = getAccount(wagmiConfig);
         if (!acct.address) throw new Error("Connect a wallet first.");
         if (acct.chainId !== CHAIN_ID) {
-          setState({ phase: "signing", label: "Switch to Unichain Sepolia" });
-          await switchChain(wagmiConfig, { chainId: CHAIN_ID });
+          // wagmi's cached chain can be stale (the wallet's chainChanged never arrived): ask the wallet/provider first.
+          if ((await refreshWalletChain(wagmiConfig)) !== CHAIN_ID) {
+            setState({ phase: "signing", label: "Switch to Unichain Sepolia" });
+            try {
+              await switchChain(wagmiConfig, { chainId: CHAIN_ID });
+            } catch (e) {
+              // No answer is not a refusal: the wallet may have switched. Route the request to 1301; the wallet rejects it if it cannot.
+              if (!isSwitchTimeout(e)) throw e;
+              await trustWalletChain(wagmiConfig, CHAIN_ID);
+            }
+          }
         }
         setState({ phase: "simulating", label });
         const sim = await simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never);

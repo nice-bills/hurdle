@@ -17,6 +17,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { WagmiProvider, createConfig, http } from "wagmi";
 import { UnitProvider } from "@/lib/unit";
 import { unichainSepolia } from "@/lib/chain";
+import { hardenWalletConnect } from "@/lib/wallet-chain";
 
 const wcId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "";
 
@@ -41,7 +42,7 @@ const connectors = connectorsForWallets(
     appIcon: "https://hurdle-app.onrender.com/icon.svg",
     projectId: wcId || "hurdle-injected-only",
   },
-);
+).map(hardenWalletConnect);
 
 export const wagmiConfig = createConfig({
   chains: [unichainSepolia],

@@ -1,6 +1,7 @@
 "use client";
 
 import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { useWalletRestoring } from "@/lib/wallet-pending";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -69,7 +70,7 @@ export function Header() {
           >
             {mode === "dark" ? <IconSun /> : <IconMoon />}
           </button>
-          <ConnectButton chainStatus="icon" accountStatus={{ smallScreen: "avatar", largeScreen: "address" }} showBalance={false} label="Connect" />
+          <HeaderConnect />
           <button
             type="button"
             className="grid h-11 w-11 place-items-center rounded-full bg-surface text-ink md:hidden"
@@ -139,4 +140,10 @@ export function Footer() {
       </div>
     </footer>
   );
+}
+
+function HeaderConnect() {
+  const restoring = useWalletRestoring();
+  if (restoring) return <span aria-busy="true" aria-label="Reconnecting wallet" className="inline-flex h-11 min-w-24 animate-pulse items-center rounded-full bg-surface" />;
+  return <ConnectButton chainStatus="icon" accountStatus={{ smallScreen: "avatar", largeScreen: "address" }} showBalance={false} label="Connect" />;
 }
