@@ -116,7 +116,7 @@ function start(): void {
   session = s?.getItem(SID) || Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
   try { s?.setItem(SID, session); } catch { /* fine */ }
 
-  emit("session", { ua: navigator.userAgent, url: location.pathname + location.search.replace(/debug=\d&?/, ""), w: innerWidth, h: innerHeight, standalone: (navigator as unknown as { standalone?: boolean }).standalone ?? false });
+  emit("session", { ua: navigator.userAgent, url: location.pathname + location.search.replace(/[?&]debug=\d/, ""), w: innerWidth, h: innerHeight, standalone: (navigator as unknown as { standalone?: boolean }).standalone ?? false });
 
   for (const lvl of ["error", "warn", "info", "log"] as const) {
     const orig = console[lvl].bind(console);
@@ -243,7 +243,7 @@ export function DebugLogger() {
   }, []);
 
   useEffect(() => {
-    if (started) emit("route", { path, search: location.search.replace(/debug=\d&?/, "") });
+    if (started) emit("route", { path, search: location.search.replace(/[?&]debug=\d/, "") });
   }, [path, on]);
 
   if (!on) return null;
