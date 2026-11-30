@@ -11,10 +11,10 @@ import { errMsg, log } from "./util.js";
  * Limits (all stored in the drips table so they survive restarts): 1 per address per 24 h, DRIP_PER_IP per IP per 24 h,
  * DRIP_DAILY_CAP_WEI in total per 24 h, and never below DRIP_KEEPER_FLOOR_WEI left in the keeper wallet.
  */
-const AMOUNT = BigInt(process.env.DRIP_WEI ?? "2000000000000000"); // 0.002 ETH
-const DAILY_CAP = BigInt(process.env.DRIP_DAILY_CAP_WEI ?? "8000000000000000"); // 0.008 ETH = 4 drips a day
-const KEEPER_FLOOR = BigInt(process.env.DRIP_KEEPER_FLOOR_WEI ?? "6000000000000000"); // keep 0.006 ETH for the keeper's own txs
-const PER_IP = Number(process.env.DRIP_PER_IP ?? "2");
+const AMOUNT = BigInt(process.env.DRIP_WEI ?? "1000000000000000"); // 0.001 ETH: gas on this chain costs microETH
+const DAILY_CAP = BigInt(process.env.DRIP_DAILY_CAP_WEI ?? "8000000000000000"); // 0.008 ETH = 8 drips a day
+const KEEPER_FLOOR = BigInt(process.env.DRIP_KEEPER_FLOOR_WEI ?? "4000000000000000"); // keep 0.004 ETH for the keeper's own txs
+const PER_IP = Number(process.env.DRIP_PER_IP ?? "3");
 const ALLOWED_ORIGINS = (process.env.DRIP_ALLOWED_ORIGINS ?? "https://hurdle-app.onrender.com").split(",").map((s) => s.trim()).filter(Boolean);
 
 let busy = false; // one drip at a time: keeps the keeper's nonce and the limits race-free
