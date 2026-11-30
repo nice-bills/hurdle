@@ -212,8 +212,3 @@ function hardenMetaMask(c: Record<string, any>, config: any) {
     },
   };
 }
-
-/** Open this page inside MetaMask's own browser (full injected provider: switch prompts work there). */
-export function metaMaskBrowserLink() {
-  return `https://link.metamask.io/dapp/${window.location.host}${window.location.pathname}${window.location.search}`;
-}
