@@ -10,7 +10,7 @@ import {
   rainbowWallet,
   walletConnectWallet,
 } from "@rainbow-me/rainbowkit/wallets";
-import { metaMaskHurdle as metaMaskWallet, metaMaskWalletConnect } from "@/lib/metamask-wallet";
+import { metaMaskHurdle as metaMaskWallet } from "@/lib/metamask-wallet";
 import { demoWallet } from "@/lib/demo-wallet-rk";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -28,7 +28,7 @@ const demoGroup = { groupName: "Testnet, no app switching", wallets: [demoWallet
 // Without a WalletConnect project id only injected (browser-extension) wallets are offered; they need no relay.
 const realGroups = wcId
   ? [
-      { groupName: "Popular", wallets: [metaMaskWallet, metaMaskWalletConnect, rabbyWallet, rainbowWallet, coinbaseWallet, walletConnectWallet] },
+      { groupName: "Popular", wallets: [metaMaskWallet, rabbyWallet, rainbowWallet, coinbaseWallet, walletConnectWallet] },
       { groupName: "Other", wallets: [injectedWallet, braveWallet] },
     ]
   : [{ groupName: "Browser wallets", wallets: [injectedWallet, rabbyWallet, braveWallet] }];
