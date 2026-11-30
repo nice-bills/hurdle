@@ -89,6 +89,7 @@ async function check(path, width, quiet = false) {
   const took = ((Date.now() - t0) / 1000).toFixed(1);
   const v = result?.value ?? { sw: 0, iw: 0, h1: '', text: 0, bad: false, skeleton: 0 };
   const problems = [...errs];
+  if (/This site can.t be reached|ERR_[A-Z_]+/.test(v.h1)) problems.push('browser network error page: ' + v.h1.trim());
   if (!v.h1) problems.push('no <h1> rendered');
   if (v.text < 200) problems.push(`page nearly empty (${v.text} chars)`);
   if (v.bad) problems.push('error text on page');
@@ -101,6 +102,7 @@ async function check(path, width, quiet = false) {
   if (!ok) failures++;
   listeners.splice(listeners.indexOf(l), 1);
   await send('Target.closeTarget', { targetId });
+  return ok;
 }
 // one retry per page view: a dropped connection is not an app regression (a real bug fails twice)
 for (const p of paths) for (const w of [1280, 390]) { if (!(await check(p, w, true))) await check(p, w); }
