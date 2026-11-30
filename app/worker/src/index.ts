@@ -11,10 +11,9 @@ process.on("unhandledRejection", (e) => log("main", `unhandledRejection: ${errMs
 process.on("uncaughtException", (e) => log("main", `uncaughtException: ${errMsg(e)}`));
 
 const signal = { stopped: false };
-const server = startHealth();
-log("main", `healthz on :${env.port}`);
-
 const db = makePool();
+const server = startHealth(db);
+log("main", `healthz on :${env.port}`);
 // Retry schema application so a slow-booting database does not crash the service.
 for (let i = 1; ; i++) {
   try {

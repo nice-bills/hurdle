@@ -11,6 +11,7 @@ import {
   rainbowWallet,
   walletConnectWallet,
 } from "@rainbow-me/rainbowkit/wallets";
+import { demoWallet } from "@/lib/demo-wallet-rk";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { WagmiProvider, createConfig, http } from "wagmi";
@@ -19,14 +20,20 @@ import { unichainSepolia } from "@/lib/chain";
 
 const wcId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "";
 
+const isMobile = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+// The demo wallet signs in the page (no app switch). It leads the list on a phone and trails it on desktop.
+const demoGroup = { groupName: "Testnet, no app switching", wallets: [demoWallet] };
+
 // Without a WalletConnect project id only injected (browser-extension) wallets are offered; they need no relay.
+const realGroups = wcId
+  ? [
+      { groupName: "Popular", wallets: [metaMaskWallet, rabbyWallet, rainbowWallet, coinbaseWallet, walletConnectWallet] },
+      { groupName: "Other", wallets: [injectedWallet, braveWallet] },
+    ]
+  : [{ groupName: "Browser wallets", wallets: [injectedWallet, rabbyWallet, braveWallet] }];
+
 const connectors = connectorsForWallets(
-  wcId
-    ? [
-        { groupName: "Popular", wallets: [metaMaskWallet, rabbyWallet, rainbowWallet, coinbaseWallet, walletConnectWallet] },
-        { groupName: "Other", wallets: [injectedWallet, braveWallet] },
-      ]
-    : [{ groupName: "Browser wallets", wallets: [injectedWallet, rabbyWallet, braveWallet] }],
+  isMobile ? [demoGroup, ...realGroups] : [...realGroups, demoGroup],
   {
     appName: "Hurdle",
     appDescription: "Curators that beat par or pay. A Uniswap v4 hook and vault on Unichain Sepolia.",

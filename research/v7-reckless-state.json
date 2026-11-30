@@ -1,0 +1,415 @@
+{
+  "phase": "reclaimed",
+  "initTs": 1795995439,
+  "poolId": "0x4633c6763f491be088a6b0be1f5db5903dcd18bf067af03cb377ea3acbbad313",
+  "vault": "0xAB735ac15dC3A6b0bDeb852005AfD8eEB95A1D32",
+  "createBlock": 69143624,
+  "startTick": -196792,
+  "moves": 1,
+  "firedAt": 1795999703,
+  "events": [
+    {
+      "name": "BondPosted",
+      "tx": "0x72d42045f392e958af406a2ae0ea4b5335da03d14421ac5a7b6f280b845a7972",
+      "block": 69143638,
+      "args": {
+        "amount": "1435",
+        "bond": "1435"
+      }
+    },
+    {
+      "name": "Deposited",
+      "tx": "0x66614d062e48c65b5f465f0228c9356ac5ba6b22fe37e0605cc76dc2c61d9cb1",
+      "block": 69143651,
+      "args": {
+        "owner": "0xE1cCCD969F34E0f7d435CeA96C63c4d78E95aD03",
+        "amount0": "10000000000000",
+        "amount1": "29004",
+        "shares": "56439"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xd9ddd79241d2b5435dd81cda83a46ad00f113db3a90f39f398c1448e0b9fbd58",
+      "block": 69143660,
+      "args": {
+        "tickLower": -196900,
+        "tickUpper": -196700,
+        "liquidity": "97481962387"
+      }
+    },
+    {
+      "name": "Settled",
+      "tx": "0xd715847e7b58b78bba0ac208ec0fa2b80663560579ac9f388b60ca3f297207a7",
+      "block": 69147275,
+      "args": {
+        "nav": "57618",
+        "bench": "59160",
+        "take": "0",
+        "shortfallPaid": "1435",
+        "bond": "0",
+        "sqrtPriceX96": "4351312719614325214693733"
+      }
+    },
+    {
+      "name": "Fired",
+      "tx": "0xd715847e7b58b78bba0ac208ec0fa2b80663560579ac9f388b60ca3f297207a7",
+      "block": 69147275,
+      "args": {
+        "bond": "0",
+        "nav": "59053"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xd715847e7b58b78bba0ac208ec0fa2b80663560579ac9f388b60ca3f297207a7",
+      "block": 69147275,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "200211855"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x6f9f3ab006ef10921b42af4a548cf991a1bf8a445857cdb5980f8cca07e90be3",
+      "block": 69147337,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "204221199"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x2b4f0f9666a3548a976beb7535326a49411a9eb937585736a31e08fbafc89f4c",
+      "block": 69147402,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "212240490"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x2288c20325b4cf7f74c26c0287f6b35a4b088a46f55e26624f12bf1c0d5cc687",
+      "block": 69147464,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "220260582"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x319eb7ee35d3a0b2f6f0be7a0f8072a39047a71e253f01ea9403514548fc2c78",
+      "block": 69147529,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "228281476"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x1ebc630351f589858db3b362622ede00edc6206ca154d379a897f4b7b6bc3ddd",
+      "block": 69147591,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "236303173"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xfbd96a025a517a10e667ac238991b6e28c771ea815d0630c62e0f49869dad595",
+      "block": 69147671,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "244325671"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xbec140e9b074e6f3457b2487105ea9fc309dc3bd7267873ca8e815b878d5d280",
+      "block": 69147736,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "256360923"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xbe4e6876c97a5f0ebcf3d3f98d33e96d32beba9c74f6f88eeab21e70eb71c53b",
+      "block": 69147801,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "264385428"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xee326c1cbc95e971ab8a33298182726ac87acc9ae0b6cc35b7102c0448efee54",
+      "block": 69147863,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "272410734"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xa1be7283cfb6a0087b560d32374857ca561c3e8082350a4b6b5501750f44871a",
+      "block": 69147925,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "284450199"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xacb578248a49ba94579b3f7521116da4909a2848f2db4dc5f972cb2a1acc9d76",
+      "block": 69147986,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "292477512"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x756749c9bd4d26787c704f19bc9a74b4d702e5549a236793d3a4b96705437787",
+      "block": 69148048,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "304519987"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x8208f7da2b0a850b79c9e15c8cf0eb37d248736f0c62ed85d8b69cd8b1a523fd",
+      "block": 69148109,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "312549308"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xf03b12f82f75a6a3ecb1c39f8ea9888af42d34f5d0345a1cc59c03be4a154746",
+      "block": 69148171,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "324594793"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x74977e125c4e7a0effbb035a79ac7bd48dbc5d586f5ac0270a940f23f37e42da",
+      "block": 69148232,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "336642086"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xc7324b23a0440a070057c44c4896b8d112803a1a3c4133ec4cc7c7ad613b68b3",
+      "block": 69148306,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "348691186"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x8917f3aabeae3b7149a56bf03edbce9184a2da0ec5e4b6748b7c82dac7d9448b",
+      "block": 69148371,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "360742093"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x54c8a7cd2c5e0bce9d844b997cb82ca9108ca8105227242d77a54083df629ae0",
+      "block": 69148432,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "372794808"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x208c7691bc63c9308b869221126ef9f57e97b5dc4b87dcbe942fb0d74c240278",
+      "block": 69148494,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "384849331"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xed3d24040f8b2d871b09487671f56b86d802268227c2d8348f9ed1cb1f00a438",
+      "block": 69148556,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "400924841"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xd5ae656044ce9a1cffd3dbda13909984fe5321a216bfa6f326fa89a12b0b13d3",
+      "block": 69148621,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "412983584"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xa24142c4fedd487d79b7468bd8831ed89fbe89b4d2d5a771e71bbed49af73961",
+      "block": 69148682,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "429064721"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x7f8caa5669e5e06d5d43cc6ab1a54ef7a208f8ee077ef3fa7ef395a07e46565b",
+      "block": 69148744,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "441127684"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x9fbb8c357bb07c406c5b64bab149629cb354d68e4a6c0d9d05c936dc81c83f0c",
+      "block": 69148806,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "457214451"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0xdaf80386d1d47f7690fc92d9e34c51f5a109a7dae6b4d87ff0c81f8f1353655f",
+      "block": 69148872,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "473304434"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x98bff862685bb251964abce1417feadf3c2ba9823c59f3c9d50cc1fda0256b40",
+      "block": 69148947,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "493421440"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x416f4d641caaddf697de077e56aa141a4ff7074e1925fb6984cbe8d90481fd90",
+      "block": 69149012,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "513543475"
+      }
+    },
+    {
+      "name": "Rebalanced",
+      "tx": "0x2f18fdef2d5a054a88c0bd0329409ee322b0e29779eb0abdb8577f1e11ef36fa",
+      "block": 69149074,
+      "args": {
+        "tickLower": -887270,
+        "tickUpper": 887270,
+        "liquidity": "529644725"
+      }
+    },
+    {
+      "name": "Settled",
+      "tx": "0xc09260501c2699d1b37bb2f3aa0b5542cd5d42c1a17310201f3daba0f0764eee",
+      "block": 69150897,
+      "args": {
+        "nav": "59106",
+        "bench": "59444",
+        "take": "0",
+        "shortfallPaid": "0",
+        "bond": "0",
+        "sqrtPriceX96": "4380124918651682617644978"
+      }
+    },
+    {
+      "name": "Settled",
+      "tx": "0x179afcfdac9161d83af3fb9fcb21e98f24e2429fb1d7aaae94598bda645c709f",
+      "block": 69154528,
+      "args": {
+        "nav": "59106",
+        "bench": "59105",
+        "take": "0",
+        "shortfallPaid": "0",
+        "bond": "0",
+        "sqrtPriceX96": "4380124918651682617644978"
+      }
+    },
+    {
+      "name": "Settled",
+      "tx": "0x3f5a9118b942159a680e4e7ab8faf2015d57f7eb16c2882aa2f59e6a028f07d3",
+      "block": 69158170,
+      "args": {
+        "nav": "59106",
+        "bench": "59105",
+        "take": "0",
+        "shortfallPaid": "0",
+        "bond": "0",
+        "sqrtPriceX96": "4380124918651682617644978"
+      }
+    },
+    {
+      "name": "Settled",
+      "tx": "0x189a506b71cb63aee73127c74d4bbfe98433a887076782c5c0561a00daabec69",
+      "block": 69161813,
+      "args": {
+        "nav": "59106",
+        "bench": "59105",
+        "take": "0",
+        "shortfallPaid": "0",
+        "bond": "0",
+        "sqrtPriceX96": "4380124918651682617644978"
+      }
+    },
+    {
+      "name": "BondReclaimed",
+      "tx": "0xa2b78f690a4845335f3f61d7a48238bbad7dcf98cce3437292e3d7666f45200a",
+      "block": 69161892,
+      "args": {
+        "bondTokens": "0",
+        "bondShares": "0"
+      }
+    }
+  ]
+}

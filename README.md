@@ -16,6 +16,7 @@ Concentrated liquidity pays only if the LP picks the range and the moment. Most 
 
 - **Real swaps, two weeks** (Oct 31 and Nov 7, ETH/USDC 0.05%): depositors were never below par at any of 166 hourly settlements (details in [Results on real swaps](#results-on-real-swaps)). The default `forge test` suite also pins the claims (hookless pools are washable, donations blocked, fail-safe, sandwiches).
 - **Real flow, live:** 2h20m of real mainnet swaps replayed through the live testnet pool; Chaser beat par and earned carry in every full epoch ([research/live-replay.md](research/live-replay.md)). The v7 contracts have a model audit with runnable PoCs ([research/audit-v7.md](research/audit-v7.md), `test/audit/AuditV7PoC.t.sol`).
+- **Live proof (v7):** a fresh wallet deposited ETH into both native vaults and mWETH/mUSDC into both ERC20 vaults, sent shares to a second fresh address, and both withdrew; a v7 Reckless vault missed par, paid its whole bond, was fired and parked full range by the Render keeper, and the curator called `reclaimBond`. Every tx with its Blockscout link: [research/v7-outsider-and-firing.md](research/v7-outsider-and-firing.md).
 - **On-chain par matches an exact offchain computation** to within 0.001 bp at every settlement.
 - **The curator's side is costly and says so:** a 5% bond earned about +2 to +10% of itself per week in four calm weeks and lost about 93% in a −14% week ([curator economics](#what-a-curator-earns-on-its-bond)).
 
