@@ -64,7 +64,7 @@ export function Header() {
           <button
             type="button"
             onClick={toggle}
-            className="grid h-10 w-10 place-items-center rounded-full bg-surface text-ink-2 transition-colors hover:text-ink"
+            className="grid h-11 w-11 place-items-center rounded-full bg-surface text-ink-2 transition-colors hover:text-ink"
             aria-label={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           >
             {mode === "dark" ? <IconSun /> : <IconMoon />}
@@ -72,7 +72,7 @@ export function Header() {
           <ConnectButton chainStatus="icon" accountStatus={{ smallScreen: "avatar", largeScreen: "address" }} showBalance={false} label="Connect" />
           <button
             type="button"
-            className="grid h-10 w-10 place-items-center rounded-full bg-surface text-ink md:hidden"
+            className="grid h-11 w-11 place-items-center rounded-full bg-surface text-ink md:hidden"
             aria-expanded={open}
             aria-controls="mobile-nav"
             aria-label={open ? "Close menu" : "Open menu"}

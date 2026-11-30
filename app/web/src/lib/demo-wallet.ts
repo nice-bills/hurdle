@@ -42,6 +42,8 @@ export const demoAddress = (): Address | null => {
   const k = readKey() ?? memoryKey;
   return k ? privateKeyToAccount(k).address : null;
 };
+/** false when localStorage is blocked or wiped (Safari private mode): the key then only lives in memory for this page load. */
+export const demoKeyPersisted = (): boolean => readKey() !== null;
 export const exportDemoKey = (): Hex | null => readKey() ?? memoryKey;
 export function resetDemoWallet() {
   memoryKey = null;
