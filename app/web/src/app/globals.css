@@ -219,6 +219,17 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 .check-draw path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.42s var(--ease-out) 0.08s forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
+/* transaction progress (components/tx-status.tsx) */
+.tx-pop { animation: txPop 0.42s var(--ease-out) backwards; }
+@keyframes txPop { 0% { opacity: 0; transform: scale(0.4); } 60% { opacity: 1; transform: scale(1.12); } 100% { transform: scale(1); } }
+.tx-ring { animation: txRing 0.9s var(--ease-out) 0.12s forwards; opacity: 0; }
+@keyframes txRing { 0% { opacity: 0.45; transform: scale(1); } 100% { opacity: 0; transform: scale(2.4); } }
+.tx-shake { animation: txShake 0.42s var(--ease-out); }
+@keyframes txShake { 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-2px); } 80% { transform: translateX(2px); } }
+.tx-sweep { background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--ink) 28%, transparent), transparent); animation: txSweep 1.5s var(--ease-in-out) infinite; }
+@keyframes txSweep { from { transform: translateX(-100%); } to { transform: translateX(200%); } }
+@media (prefers-reduced-motion: reduce) { .tx-sweep, .tx-ring { display: none; } }
+
 /* pressable cards: lift on hover (pointer devices only), give on press */
 .lift { transition: transform 0.2s var(--ease-out), box-shadow 0.2s ease; }
 @media (hover: hover) and (pointer: fine) {
