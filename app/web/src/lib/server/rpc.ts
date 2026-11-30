@@ -1,6 +1,6 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, decodeEventLog, http, parseAbi, type Address, type Hex } from "viem";
 import { factoryAbi, hookAbi, vaultAbi } from "@/shared/abis";
-import { ADDR, FACTORIES, factoryOf, D, LEGACY, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolStateSlot, unichainSepolia, type PoolRef } from "@/lib/chain";
+import { ADDR, FACTORIES, V7_FACTORY, factoryOf, D, LEGACY, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolStateSlot, unichainSepolia, type PoolRef } from "@/lib/chain";
 import type { VaultEvent } from "@/lib/types";
 
 const RPC = process.env.RPC_URL || D.rpc;
@@ -69,9 +69,11 @@ export async function readVaultsRpc(addrs: Address[]) {
   const contracts = addrs.flatMap((address) => [
     ...VIEW_FIELDS.map((functionName) => ({ address, abi: vaultAbi, functionName }) as const),
     { address: factoryOf(address), abi: factoryAbi, functionName: "isVault", args: [address] } as const,
+    // vaults made on the v7 factory after the deployment file was written are not in factoryOf's static list
+    { address: V7_FACTORY ?? factoryOf(address), abi: factoryAbi, functionName: "isVault", args: [address] } as const,
   ]);
   const res = await client.multicall({ allowFailure: true, contracts: contracts as never });
-  const per = VIEW_FIELDS.length + 1;
+  const per = VIEW_FIELDS.length + 2;
   const rows = addrs.map((address, i) => {
     const out: Partial<Record<Field | "isVault", unknown>> = {};
     VIEW_FIELDS.forEach((f, j) => {
@@ -79,7 +81,8 @@ export async function readVaultsRpc(addrs: Address[]) {
       out[f] = r.status === "success" ? r.result : null;
     });
     const iv = res[i * per + VIEW_FIELDS.length] as { status: string; result?: unknown };
-    out.isVault = iv.status === "success" ? iv.result : false;
+    const iv7 = res[i * per + VIEW_FIELDS.length + 1] as { status: string; result?: unknown };
+    out.isVault = (iv.status === "success" && iv.result) || (iv7.status === "success" && iv7.result) ? true : false;
     return { address, data: out };
   });
   // The contract's deficit gate excludes bond shares and the curator's free shares, so read the latter.

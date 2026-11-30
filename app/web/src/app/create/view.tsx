@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { decodeEventLog, isAddress, maxUint256, parseUnits, type Address } from "viem";
 import { useAccount, useReadContracts } from "wagmi";
 import { erc20Abi, factoryAbi, vaultAbi } from "@/shared/abis";
-import { ADDR, BOND, CHAIN_ID, POOL_KEY, WETH_IS_0 } from "@/lib/chain";
+import { ADDR, BOND, CHAIN_ID, POOL_KEY, V7_FACTORY, WETH_IS_0 } from "@/lib/chain";
 import { useVaultDetail } from "@/lib/hooks";
 import { fmtEth, fmtNum, fmtToken, fmtUsd, short } from "@/lib/format";
 import { bondToUsd, usdPerEthFromTick } from "@/lib/math";
@@ -164,7 +164,7 @@ function CreateForm() {
         className={btn.primary + " w-full sm:w-auto"}
         disabled={!val.ok || tx.busy || !address}
         onClick={async () => {
-          const rc = await tx.run("Create vault", { address: ADDR.factory, abi: factoryAbi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch] });
+          const rc = await tx.run("Create vault", { address: V7_FACTORY ?? ADDR.factory, abi: factoryAbi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch] });
           if (!rc) return;
           for (const log of rc.logs) {
             try {
