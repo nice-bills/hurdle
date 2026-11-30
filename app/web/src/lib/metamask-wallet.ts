@@ -42,7 +42,21 @@ export const metaMaskHurdle = (opts: Opts): Wallet => {
             ],
           },
         } as never)(config);
-        return { ...c, ...walletDetails } as never;
+        return {
+          ...c,
+          ...walletDetails,
+          // If only the add/switch-network step fails or is rejected, the account is still connected: finish a plain connect
+          // (listeners, state) and let the wrong-network bar take over. A rejected connection itself still throws.
+          async connect(this: Record<string, any>, p: Record<string, unknown> = {}) {
+            try {
+              return await c.connect.call(this, p);
+            } catch (err) {
+              const accounts = await this.getAccounts().catch(() => [] as string[]);
+              if (!accounts.length) throw err;
+              return c.connect.call(this, { ...p, isReconnecting: true });
+            }
+          },
+        } as never;
       }),
   };
 };

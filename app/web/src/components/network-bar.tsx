@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useAccount, useConfig, useSwitchChain } from "wagmi";
 import { CHAIN_ID } from "@/lib/chain";
-import { metaMaskBrowserLink, refreshWalletChain } from "@/lib/wallet-chain";
+import { refreshWalletChain } from "@/lib/wallet-chain";
 
 /** Prompts to switch when a connected wallet is on another network. */
 export function NetworkBar() {
@@ -50,15 +50,6 @@ export function NetworkBar() {
               <li>Pick Unichain Sepolia{isMetaMask ? " (add it if missing: RPC https://sepolia.unichain.org, chain id 1301, symbol ETH)" : ""}.</li>
               <li>Return here and tap Check again.</li>
             </ol>
-            {isMetaMask && (
-              <p className="mt-2">
-                Still stuck?{" "}
-                <a className="font-medium text-ink underline" href={metaMaskBrowserLink()}>
-                  Open Hurdle inside the MetaMask browser
-                </a>
-                , where switching works directly.
-              </p>
-            )}
           </div>
         )}
       </div>
