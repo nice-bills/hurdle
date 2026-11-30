@@ -7,7 +7,7 @@ import { useAccount } from "wagmi";
 import { getAccount, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { wagmiConfig } from "@/components/providers";
 import { CHAIN_ID, txUrl } from "./chain";
-import { isSwitchTimeout, refreshWalletChain, trustWalletChain } from "./wallet-chain";
+import { isSwitchTimeout, refreshWalletChain } from "./wallet-chain";
 import { decodeError, type DecodedError } from "./errors";
 import { AnimatePresence, motion } from "motion/react";
 import { IconAlert, IconExternal } from "@/components/icons";
@@ -29,16 +29,16 @@ export function useTx() {
         const acct = getAccount(wagmiConfig);
         if (!acct.address) throw new Error("Connect a wallet first.");
         if (acct.chainId !== CHAIN_ID) {
-          // wagmi's cached chain can be stale (the wallet's chainChanged never arrived): ask the wallet/provider first.
+          // wagmi's cached chain can be stale (the wallet's chainChanged never arrived): re-read the wallet first, never assume.
           if ((await refreshWalletChain(wagmiConfig)) !== CHAIN_ID) {
             setState({ phase: "signing", label: "Switch to Unichain Sepolia" });
             try {
               await switchChain(wagmiConfig, { chainId: CHAIN_ID });
             } catch (e) {
-              // No answer is not a refusal: the wallet may have switched. Route the request to 1301; the wallet rejects it if it cannot.
               if (!isSwitchTimeout(e)) throw e;
-              await trustWalletChain(wagmiConfig, CHAIN_ID);
+              throw new Error("Your wallet is not on Unichain Sepolia. Open it, tap the network selector, pick Unichain Sepolia, then try again.");
             }
+            if ((await refreshWalletChain(wagmiConfig)) !== CHAIN_ID) throw new Error("Your wallet is not on Unichain Sepolia yet. Switch network in the wallet, then try again.");
           }
         }
         setState({ phase: "simulating", label });

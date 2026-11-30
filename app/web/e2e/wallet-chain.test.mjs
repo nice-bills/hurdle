@@ -38,3 +38,17 @@ const sw = (a) => a.method === 'wallet_switchEthereumChain';
 // 4. user rejection surfaces as a rejection
 { const { c } = rig(async () => { throw Object.assign(new Error('User rejected the request.'), { code: 4001 }); });
   await assert.rejects(c.switchChain({ chainId: 1301 }), (e) => /rejected/i.test(e.name + e.message)); console.log('ok  user rejection'); }
+
+// MetaMask SDK: never fake the chain, never claim a switch the wallet did not make.
+function sdkRig(chainOf) {
+  const config = { chains: [{ id: 1301, name: 'U', nativeCurrency: {}, rpcUrls: { default: { http: ['x'] } } }], emitter: { on() {}, off() {}, emit() {} } };
+  const calls = [];
+  const provider = { getChainId: () => chainOf(), request: async (a) => { calls.push(a.method); return a.method === 'eth_chainId' ? chainOf() : null; } };
+  const log = [];
+  const base = { type: 'metaMask', async getProvider() { return provider; }, getChainId: async () => 1301 /* RainbowKit's fake fallback */, onChainChanged: (c) => log.push(c), switchChain: async () => { throw new Error('orig'); } };
+  return { c: hardenWalletConnect(() => base)(config), calls, log };
+}
+{ const { c } = sdkRig(() => '0x1'); assert.equal(await c.getChainId(), 1); console.log('ok  SDK getChainId reports mainnet, not 1301'); }
+{ const { c } = sdkRig(() => '0x1'); await assert.rejects(c.switchChain({ chainId: 1301 }), (e) => isSwitchTimeout(e)); console.log('ok  SDK switch while wallet stays on 0x1 -> error, not success'); }
+{ let id = '0x1'; const { c, calls, log } = sdkRig(() => id); setTimeout(() => (id = '0x515'), 200);
+  assert.equal((await c.switchChain({ chainId: 1301 })).id, 1301); assert.equal(calls[0], 'wallet_addEthereumChain'); assert.deepEqual(log, ['0x515']); console.log('ok  SDK switch resolves once the wallet reports 0x515'); }

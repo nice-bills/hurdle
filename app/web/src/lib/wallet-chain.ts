@@ -53,7 +53,8 @@ function adopt(connector: Conn, provider: WcProvider | undefined, chainId: numbe
  * Injected wallets answer eth_chainId from the wallet; for WalletConnect the provider's own chainId is the source.
  * Returns the chain id, or undefined when it could not be read.
  */
-export async function refreshWalletChain(config: Config): Promise<number | undefined> {
+export async function refreshWalletChain(config: Config | undefined = boundConfig): Promise<number | undefined> {
+  if (!config?.state) return undefined;
   const { connector, chainId: cached, status } = getAccount(config);
   if (!connector || status !== "connected") return undefined;
   try {
@@ -61,6 +62,7 @@ export async function refreshWalletChain(config: Config): Promise<number | undef
     if (!provider) return undefined;
     let real: number | undefined;
     if (connector.type === "walletConnect") real = provider.chainId;
+    else if (connector.type === "metaMask") real = await readSdkChain(() => connector.getProvider());
     else {
       const hex = (await provider.request({ method: "eth_chainId" })) as string;
       real = Number(hex);
@@ -72,12 +74,20 @@ export async function refreshWalletChain(config: Config): Promise<number | undef
   }
 }
 
-/** The user says the wallet is already on `chainId` (their wallet showed "switched"): trust it and re-route requests there. */
-export async function trustWalletChain(config: Config, chainId: number) {
-  const { connector } = getAccount(config);
-  if (!connector) return;
-  const provider = (await connector.getProvider()) as WcProvider | undefined;
-  adopt(connector as unknown as Conn, provider, chainId);
+let boundConfig: Config | undefined;
+/** The real wagmi Config (not the per-connector config passed to connector factories). */
+export function bindWagmiConfig(config: Config) {
+  boundConfig = config;
+}
+
+let lastKnown: number | undefined;
+/** Honest chain read for the MetaMask SDK: never invents a chain (RainbowKit's wrapper falls back to chains[0], which hid a mainnet wallet). */
+async function readSdkChain(getProvider: () => Promise<unknown>): Promise<number> {
+  const provider = (await getProvider()) as (WcProvider & { getChainId?: () => string | null }) | undefined;
+  const raw = provider?.getChainId?.() || ((await provider?.request({ method: "eth_chainId" })) as string | undefined);
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) return (lastKnown = n);
+  return lastKnown ?? 1;
 }
 
 let listening = false;
@@ -90,7 +100,7 @@ async function wake() {
       const relayer = w.provider.signer?.client?.core?.relayer;
       if (relayer && relayer.connected === false) await relayer.restartTransport?.();
     } catch {}
-    void refreshWalletChain(w.config);
+    if (boundConfig) void refreshWalletChain(boundConfig).catch(() => {});
   }
 }
 
@@ -106,6 +116,7 @@ function listen() {
 export function hardenWalletConnect(create: CreateConnectorFn): CreateConnectorFn {
   return ((config: Parameters<CreateConnectorFn>[0]) => {
     const c = create(config) as unknown as Record<string, any>;
+    if (c.type === "metaMask") return hardenMetaMask(c, config) as never;
     if (c.type !== "walletConnect") return c as never;
     const origSetup = c.setup;
     const origSwitch = c.switchChain;
@@ -160,4 +171,49 @@ export function hardenWalletConnect(create: CreateConnectorFn): CreateConnectorF
       },
     } as never;
   }) as CreateConnectorFn;
+}
+
+const HURDLE_CHAIN_PARAMS = (chain: any) => ({
+  chainId: numberToHex(chain.id),
+  chainName: chain.name,
+  nativeCurrency: chain.nativeCurrency,
+  rpcUrls: [...chain.rpcUrls.default.http],
+  blockExplorerUrls: chain.blockExplorers?.default?.url ? [chain.blockExplorers.default.url] : undefined,
+});
+
+/** MetaMask SDK (mobile deep link): honest chain reads, and a switch that sends the full add-chain params (MetaMask switches if it already has the network). */
+function hardenMetaMask(c: Record<string, any>, config: any) {
+  const origSwitch = c.switchChain;
+  return {
+    ...c,
+    async getChainId(this: Conn) {
+      return readSdkChain(() => this.getProvider());
+    },
+    async switchChain(this: Conn & Record<string, any>, params: { chainId: number }) {
+      const chain = (config.chains as any[]).find((x) => x.id === params.chainId);
+      if (!chain) return origSwitch.call(this, params);
+      const provider = (await this.getProvider()) as WcProvider;
+      const started = Date.now();
+      try {
+        await provider.request({ method: "wallet_addEthereumChain", params: [HURDLE_CHAIN_PARAMS(chain)] });
+      } catch (err: any) {
+        if (err?.code === 4001 || /user rejected/i.test(err?.message ?? "")) throw new UserRejectedRequestError(err);
+        throw new SwitchChainError(err);
+      }
+      // Only believe the wallet: wait for eth_chainId to really say so.
+      while (Date.now() - started < timing.switchMs) {
+        if ((await readSdkChain(() => this.getProvider())) === params.chainId) {
+          this.onChainChanged?.(numberToHex(params.chainId));
+          return chain;
+        }
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      throw new SwitchChainError(new SwitchTimeoutError());
+    },
+  };
+}
+
+/** Open this page inside MetaMask's own browser (full injected provider: switch prompts work there). */
+export function metaMaskBrowserLink() {
+  return `https://link.metamask.io/dapp/${window.location.host}${window.location.pathname}${window.location.search}`;
 }

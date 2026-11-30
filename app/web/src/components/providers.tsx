@@ -6,18 +6,18 @@ import {
   braveWallet,
   coinbaseWallet,
   injectedWallet,
-  metaMaskWallet,
   rabbyWallet,
   rainbowWallet,
   walletConnectWallet,
 } from "@rainbow-me/rainbowkit/wallets";
+import { metaMaskHurdle as metaMaskWallet } from "@/lib/metamask-wallet";
 import { demoWallet } from "@/lib/demo-wallet-rk";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { WagmiProvider, createConfig, http } from "wagmi";
 import { UnitProvider } from "@/lib/unit";
 import { unichainSepolia } from "@/lib/chain";
-import { hardenWalletConnect } from "@/lib/wallet-chain";
+import { bindWagmiConfig, hardenWalletConnect } from "@/lib/wallet-chain";
 
 const wcId = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID || "";
 
@@ -50,6 +50,8 @@ export const wagmiConfig = createConfig({
   transports: { [unichainSepolia.id]: http(unichainSepolia.rpcUrls.default.http[0], { batch: true }) },
   ssr: true,
 });
+
+bindWagmiConfig(wagmiConfig);
 
 type Mode = "light" | "dark";
 const ThemeCtx = createContext<{ mode: Mode; toggle: () => void }>({ mode: "light", toggle: () => {} });
