@@ -41,10 +41,25 @@ export function useTx() {
             if ((await refreshWalletChain(wagmiConfig)) !== CHAIN_ID) throw new Error("Your wallet is not on Unichain Sepolia yet. Switch network in the wallet, then try again.");
           }
         }
-        setState({ phase: "simulating", label });
-        const sim = await simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never);
-        setState({ phase: "signing", label });
-        const hash = await writeContract(wagmiConfig, (sim as unknown as { request: never }).request);
+        const sdk = getAccount(wagmiConfig).connector?.type === "metaMask";
+        let hash: `0x${string}`;
+        if (sdk) {
+          // MetaMask SDK on iOS deep-links from inside request(): any await after the tap (an RPC simulate) can use up Safari's
+          // user-gesture window and the app opens with no popup. Send first; simulate concurrently only to explain a failure.
+          const simulated = simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never).catch((e) => e);
+          setState({ phase: "signing", label });
+          try {
+            hash = await writeContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never);
+          } catch (e) {
+            const sim = await simulated;
+            throw sim instanceof Error ? sim : e;
+          }
+        } else {
+          setState({ phase: "simulating", label });
+          const sim = await simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never);
+          setState({ phase: "signing", label });
+          hash = await writeContract(wagmiConfig, (sim as unknown as { request: never }).request);
+        }
         setState({ phase: "pending", label, hash });
         const rc = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: CHAIN_ID });
         if (rc.status !== "success") {

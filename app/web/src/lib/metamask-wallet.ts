@@ -7,6 +7,33 @@ import { metaMask } from "wagmi/connectors";
 import { numberToHex } from "viem";
 import { unichainSepolia } from "./chain";
 
+const log = (msg: string, data?: unknown) => {
+  try {
+    console.info(`[hurdle:sdk] ${msg}`, data ?? "");
+  } catch {}
+};
+const debugOn = () => {
+  try {
+    return localStorage.getItem("hurdle-debug") === "1" || sessionStorage.getItem("hurdle-debug") === "1";
+  } catch {
+    return false;
+  }
+};
+let patchedDebug = false;
+/** With ?debug=1, forward the SDK's own console.debug lines (relay connect/disconnect, deeplink, message sent) to the remote logger. */
+function forwardSdkDebug() {
+  if (patchedDebug || !debugOn()) return;
+  patchedDebug = true;
+  const orig = console.debug.bind(console);
+  console.debug = (...a: unknown[]) => {
+    try {
+      const t = a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ");
+      if (/sdk|relay|channel|deeplink|socket|RemoteConnection|CommunicationLayer|Unknown response|ready|connect/i.test(t)) console.info("[hurdle:sdk:debug]", t.slice(0, 400));
+    } catch {}
+    orig(...a);
+  };
+}
+
 type Opts = Parameters<typeof metaMaskWallet>[0];
 
 /**
@@ -24,11 +51,18 @@ export const metaMaskHurdle = (opts: Opts): Wallet => {
     ...base,
     createConnector: (walletDetails) =>
       createConnector((config) => {
+        forwardSdkDebug();
         const c = metaMask({
           dappMetadata: { connector: "rainbowkit", name: md?.name, iconUrl: md?.icons?.[0], url: md?.url },
           headless: true,
           checkInstallationImmediately: false,
           enableAnalytics: false,
+          // Open the deep link from the tap itself, and say which URL (scheme + host only) went out.
+          openDeeplink: (url: string) => {
+            log("openDeeplink", { scheme: url.split(":")[0], host: url.split("/")[2], len: url.length });
+            window.location.href = url;
+          },
+          logging: debugOn() ? { sdk: true } : undefined,
           connectWith: {
             method: "wallet_addEthereumChain",
             params: [
@@ -42,6 +76,10 @@ export const metaMaskHurdle = (opts: Opts): Wallet => {
             ],
           },
         } as never)(config);
+        // Provider-level trail for the next iPhone test: where does an eth_sendTransaction stop?
+        void c.getProvider?.().then((p: any) => {
+          for (const ev of ["display_uri", "connect", "disconnect", "chainChanged", "accountsChanged", "message"]) p?.on?.(ev, (x: unknown) => log(`provider ${ev}`, typeof x === "string" ? x.split("?")[0].slice(0, 80) : x));
+        }).catch(() => {});
         return {
           ...c,
           ...walletDetails,
