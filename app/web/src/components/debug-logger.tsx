@@ -31,7 +31,9 @@ export function debugEnabled(): boolean {
 }
 
 const HEX64 = /0x[0-9a-fA-F]{64}/g;
-const scrub = (s: string) => s.replace(HEX64, "0x[redacted]");
+// SDK relay identifiers (channelId, pubkey) are session secrets: keep 8 characters only.
+const RELAY_ID = /(channel(?:Id)?|pubkey|publicKey|symKey)(["'=:\s]+)([0-9a-zA-Z-]{8})[0-9a-zA-Z-]{4,}/gi;
+const scrub = (s: string) => s.replace(HEX64, "0x[redacted]").replace(RELAY_ID, "$1$2$3…");
 const shortHex = (h: string) => (h.length > 20 ? `${h.slice(0, 10)}…${h.slice(-6)}` : h);
 const shortAddr = (a?: string | null) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : null);
 
