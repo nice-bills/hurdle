@@ -77,3 +77,15 @@ CREATE TABLE IF NOT EXISTS cursor (
   name   text PRIMARY KEY,
   block  bigint NOT NULL
 );
+
+-- gas drip for the browser demo wallet (POST /drip): one row per sent drip, used for the per-address, per-IP and daily limits.
+CREATE TABLE IF NOT EXISTS drips (
+  id      bigserial PRIMARY KEY,
+  ts      timestamptz NOT NULL DEFAULT now(),
+  address text NOT NULL,
+  ip      text NOT NULL,
+  wei     numeric NOT NULL,
+  tx      text
+);
+CREATE INDEX IF NOT EXISTS drips_address_ts_idx ON drips (address, ts DESC);
+CREATE INDEX IF NOT EXISTS drips_ip_ts_idx ON drips (ip, ts DESC);

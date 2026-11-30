@@ -5,9 +5,16 @@ import { env } from "./config.js";
 const low = (wei: bigint | null) => (wei === null ? null : wei < env.lowBalanceWei);
 const lowFlag = (wei: bigint | null) => low(wei) === true;
 import { state } from "./state.js";
+import type { Db } from "./db.js";
+import { makeDrip } from "./drip.js";
 
-export function startHealth() {
+export function startHealth(db?: Db) {
+  const drip = db ? makeDrip(db) : null;
   const server = createServer((req, res) => {
+    if (drip && (req.url === "/drip" || req.url === "/drip/")) {
+      void drip(req, res);
+      return;
+    }
     if (req.url === "/healthz" || req.url === "/healthz/" || req.url === "/") {
       const lag = state.head && state.indexedBlock ? Math.max(0, state.head - state.indexedBlock) : null;
       const body = {
