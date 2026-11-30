@@ -10,13 +10,12 @@
  */
 
 import Link from "next/link";
-import NumberFlow from "@number-flow/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useOverview, useVaultDetail } from "@/lib/hooks";
 import { fmtSignedPct, fmtUsd } from "@/lib/format";
 import type { VaultSummary } from "@/lib/types";
 import { useNow } from "./ui";
-import { Countdown } from "./motion";
+import { Countdown, Ticker } from "./motion";
 import { epochInfo, vaultName } from "./vault-list";
 import { IconArrow } from "./icons";
 import { PressureField } from "./hero-pressure";
@@ -27,6 +26,12 @@ function featured(vs: VaultSummary[]) {
 }
 
 const RACE_MS = 7000;
+
+/** "+0.43 pts" with the decimals and unit greyed, like <Num>. */
+function gapParts(g: number) {
+  const [i, rest = ""] = fmtSignedPct(g).replace("%", " pts").split(".");
+  return [{ t: i }, { t: rest ? "." + rest : "", dim: true }].filter((x) => x.t);
+}
 
 export function HeroRace() {
   const { data: ov } = useOverview();
@@ -46,11 +51,14 @@ export function HeroRace() {
   const K = narrow ? 14 : 30; // hurdles on screen
 
   // the last K settlements (epochs only), as gap to par in points of starting capital
+  // Waits for the first width measurement: K depends on it, and a K change mid-race used to cancel the run and leave the
+  // runner frozen at the start ("0 cleared · 0 paid by bond" on phones, where data often arrives before the measure).
   const race = useMemo(() => {
+    if (!w) return [];
     const s = (d?.series ?? []).filter((p, i) => i === 0 || p.kind === "epoch");
     const pts = s.slice(-(K + 1));
     return pts.map((p) => ({ ts: p.ts, gap: p.depositorUsd - p.parUsd, miss: p.miss, vs: p.vsPar }));
-  }, [d, K]);
+  }, [d, K, w]);
   const N = race.length;
   // never leave the race waiting silently: after 6 s without a settle history, say so and point to the vault
   const [slow, setSlow] = useState(false);
@@ -79,7 +87,8 @@ export function HeroRace() {
     const tip = race[N - 1].ts;
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const from = lastTs.current == null ? 0 : Math.max(0, end - 1);
-    if (lastTs.current === tip) return;
+    // same tip, new window (rotation, resize): the run is over or was cut short, so land at the end, never stay mid-way
+    if (lastTs.current === tip) return setP(end);
     lastTs.current = tip;
     if (reduce) return setP(end);
     const dur = from === 0 ? RACE_MS : 1400;
@@ -166,7 +175,7 @@ export function HeroRace() {
               <span className={`num text-[34px] font-medium leading-none tracking-[-0.04em] sm:text-[44px] ${curGap >= 0 ? "" : "text-bad"}`}>
                 {N < 2 ? <span className="text-ink-3">– pts</span> : <>
                 <span className="sr-only">{fmtSignedPct(curGap).replace("%", " pts")}</span>
-                <span aria-hidden><NumberFlow value={+(curGap * 100).toFixed(2)} format={{ minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }} suffix=" pts" className="flow flow-dim" /></span>
+                <span aria-hidden><Ticker still parts={gapParts(curGap)} /></span>
                 </>}
               </span>
               <span className="text-[13px] text-ink-2">you vs par</span>
@@ -175,10 +184,10 @@ export function HeroRace() {
           <div className="flex flex-wrap gap-1.5 text-[12.5px]">
             {N > 1 && <>
             <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-good-soft px-2.5 font-medium text-good">
-              <NumberFlow value={cleared} /> cleared
+              <Ticker parts={[{ t: String(cleared) }]} /> cleared
             </span>
             <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-bad-soft px-2.5 font-medium text-bad">
-              <NumberFlow value={knocked} /> paid by bond
+              <Ticker parts={[{ t: String(knocked) }]} /> paid by bond
             </span>
             </>}
             {e && !v?.fired && (

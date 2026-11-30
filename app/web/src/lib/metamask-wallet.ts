@@ -1,7 +1,7 @@
 "use client";
 
 import type { Wallet } from "@rainbow-me/rainbowkit";
-import { metaMaskWallet, walletConnectWallet } from "@rainbow-me/rainbowkit/wallets";
+import { metaMaskWallet } from "@rainbow-me/rainbowkit/wallets";
 import { createConnector } from "wagmi";
 import { metaMask } from "wagmi/connectors";
 import { numberToHex } from "viem";
@@ -97,28 +97,4 @@ export const metaMaskHurdle = (opts: Opts): Wallet => {
         } as never;
       }),
   };
-};
-
-/**
- * MetaMask over WalletConnect. The WalletConnect relay stores a request for minutes, so MetaMask can wake up from the
- * background and still find it; the SDK relay drops requests sent while MetaMask's own socket is asleep (no popup on iOS).
- * The session requests eip155:1301 up front (all wagmi chains are optionalChains), so no add or switch is needed.
- */
-export const metaMaskWalletConnect = (opts: Opts): Wallet => {
-  const base = walletConnectWallet(opts as never);
-  const mm = metaMaskWallet(opts);
-  return {
-    ...base,
-    id: "metaMaskWalletConnect",
-    name: "MetaMask (WalletConnect)",
-    shortName: "MetaMask WC",
-    rdns: undefined,
-    iconUrl: mm.iconUrl,
-    iconBackground: mm.iconBackground,
-    iconAccent: mm.iconAccent,
-    installed: undefined,
-    downloadUrls: mm.downloadUrls,
-    mobile: { getUri: (uri: string) => `https://metamask.app.link/wc?uri=${encodeURIComponent(uri)}` },
-    qrCode: { getUri: (uri: string) => `https://metamask.app.link/wc?uri=${encodeURIComponent(uri)}` },
-  } as Wallet;
 };

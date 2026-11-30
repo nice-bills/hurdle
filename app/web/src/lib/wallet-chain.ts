@@ -78,6 +78,13 @@ let boundConfig: Config | undefined;
 /** The real wagmi Config (not the per-connector config passed to connector factories). */
 export function bindWagmiConfig(config: Config) {
   boundConfig = config;
+  if (typeof window !== "undefined" && !(window as unknown as { __hurdleRej?: boolean }).__hurdleRej) {
+    (window as unknown as { __hurdleRej?: boolean }).__hurdleRej = true;
+    // Expired WalletConnect pairings reject with no one listening; they are harmless noise.
+    window.addEventListener("unhandledrejection", (e) => {
+      if (/proposal expired|expired.*proposal|no matching key/i.test(String((e.reason as { message?: string })?.message ?? e.reason))) e.preventDefault();
+    });
+  }
 }
 
 let lastKnown: number | undefined;
@@ -127,6 +134,9 @@ export function hardenWalletConnect(create: CreateConnectorFn): CreateConnectorF
         try {
           const provider = (await this.getProvider()) as WcProvider | undefined;
           if (provider) {
+            // @walletconnect/ethereum-provider echoes every wallet chainChanged back as wallet_switchEthereumChain with an
+            // UNPREFIXED chain id ("1", "515"): wrong chain, wrong format. The wallet already switched; never echo.
+            (provider as unknown as { switchEthereumChain: () => void }).switchEthereumChain = () => {};
             watched.add({ connector: this, provider, config: config as unknown as Config });
             listen();
           }

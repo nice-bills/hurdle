@@ -219,6 +219,12 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 .check-draw path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 0.42s var(--ease-out) 0.08s forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
+/* number tickers (Ticker in motion.tsx): a changed character rises in, the old one fades up and out over it */
+.tick-in { animation: tickIn 0.38s var(--ease-out) backwards; }
+@keyframes tickIn { from { opacity: 0; transform: translateY(0.35em); } }
+.tick-out { animation: tickOut 0.3s var(--ease-out) forwards; pointer-events: none; }
+@keyframes tickOut { to { opacity: 0; transform: translateY(-0.35em); } }
+
 /* transaction progress (components/tx-status.tsx) */
 .tx-pop { animation: txPop 0.42s var(--ease-out) backwards; }
 @keyframes txPop { 0% { opacity: 0; transform: scale(0.4); } 60% { opacity: 1; transform: scale(1.12); } 100% { transform: scale(1); } }

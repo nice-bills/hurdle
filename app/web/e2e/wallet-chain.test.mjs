@@ -52,3 +52,7 @@ function sdkRig(chainOf) {
 { const { c } = sdkRig(() => '0x1'); await assert.rejects(c.switchChain({ chainId: 1301 }), (e) => isSwitchTimeout(e)); console.log('ok  SDK switch while wallet stays on 0x1 -> error, not success'); }
 { let id = '0x1'; const { c, calls, log } = sdkRig(() => id); setTimeout(() => (id = '0x515'), 200);
   assert.equal((await c.switchChain({ chainId: 1301 })).id, 1301); assert.equal(calls[0], 'wallet_addEthereumChain'); assert.deepEqual(log, ['0x515']); console.log('ok  SDK switch resolves once the wallet reports 0x515'); }
+
+// The WalletConnect provider must not echo wallet chain events back as an unprefixed wallet_switchEthereumChain ("1", "515").
+{ const { c, provider } = rig(async () => null); let echoed = 0; provider.switchEthereumChain = () => echoed++;
+  await c.setup(); provider.switchEthereumChain(1); assert.equal(echoed, 0); console.log('ok  provider switch echo disabled'); }

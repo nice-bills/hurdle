@@ -13,6 +13,22 @@ import { decodeError, type DecodedError } from "./errors";
 export type TxPhase = "idle" | "simulating" | "signing" | "pending" | "confirmed" | "failed";
 export type TxState = { phase: TxPhase; label?: string; hash?: `0x${string}`; error?: DecodedError };
 
+const SIGN_TIMEOUT_MS = 120_000;
+class WalletNoAnswer extends Error {
+  constructor() {
+    super("The wallet never answered the request.");
+    this.name = "WalletNoAnswer";
+  }
+}
+/** A wallet request that never reaches the app (relay drop, app asleep) must not leave the card on "Waiting for your wallet" forever. */
+function withSignTimeout<T>(p: Promise<T>): Promise<T> {
+  let t: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, rej) => {
+    t = setTimeout(() => rej(new WalletNoAnswer()), SIGN_TIMEOUT_MS);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(t));
+}
+
 export type WriteReq = { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[]; /** msg.value (native ETH vaults) */ value?: bigint };
 
 /** simulate (decodes custom errors before the wallet opens) → sign → wait, with one shared status line. */
@@ -47,8 +63,9 @@ export function useTx() {
           const simulated = simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never).catch((e) => e);
           setState({ phase: "signing", label });
           try {
-            hash = await writeContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never);
+            hash = await withSignTimeout(writeContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never));
           } catch (e) {
+            if (e instanceof WalletNoAnswer) throw e;
             const sim = await simulated;
             throw sim instanceof Error ? sim : e;
           }
@@ -56,7 +73,7 @@ export function useTx() {
           setState({ phase: "simulating", label });
           const sim = await simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never);
           setState({ phase: "signing", label });
-          hash = await writeContract(wagmiConfig, (sim as unknown as { request: never }).request);
+          hash = await withSignTimeout(writeContract(wagmiConfig, (sim as unknown as { request: never }).request));
         }
         setState({ phase: "pending", label, hash });
         const rc = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: CHAIN_ID });
@@ -70,6 +87,10 @@ export function useTx() {
         for (const ms of [1500, 4000, 8000, 15000]) setTimeout(() => qc.invalidateQueries(), ms);
         return rc;
       } catch (e) {
+        if (e instanceof WalletNoAnswer) {
+          setState({ phase: "failed", label, error: { title: "No answer from your wallet", detail: "The request never showed up. Tap the button to try again. If a request appears in the wallet later, reject it first." } as DecodedError });
+          return null;
+        }
         setState((s) => ({ phase: "failed", label, hash: s.hash, error: decodeError(e) }));
         return null;
       }
