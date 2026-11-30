@@ -222,7 +222,7 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
 /* number tickers (Ticker in motion.tsx): a changed character rises in, the old one fades up and out over it */
 .tick-in { animation: tickIn 0.38s var(--ease-out) backwards; }
 @keyframes tickIn { from { opacity: 0; transform: translateY(0.35em); } }
-.tick-out { animation: tickOut 0.3s var(--ease-out) forwards; pointer-events: none; }
+.tick-out { animation: tickOut 0.2s var(--ease-out) forwards; pointer-events: none; }
 @keyframes tickOut { to { opacity: 0; transform: translateY(-0.35em); } }
 
 /* transaction progress (components/tx-status.tsx) */
