@@ -18,6 +18,7 @@ export function DemoWalletBar() {
   const [drip, setDrip] = useState<Drip>({ s: "idle" });
   const [key, setKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const zero = demo && bal.isSuccess && bal.data.value === 0n;
   useEffect(() => {
@@ -42,7 +43,7 @@ export function DemoWalletBar() {
       })
       .catch(() => setDrip({ s: "failed", msg: "Could not reach the gas faucet" }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zero, address]);
+  }, [zero, address, attempt]);
 
   if (!demo) return null;
   const retry = () => {
@@ -50,7 +51,7 @@ export function DemoWalletBar() {
       sessionStorage.removeItem(`hurdle-drip-${address}`);
     } catch {}
     setDrip({ s: "idle" });
-    bal.refetch();
+    setAttempt((n) => n + 1);
   };
   const status =
     drip.s === "sending"
@@ -93,7 +94,7 @@ export function DemoWalletBar() {
             This browser blocks storage (private mode?). The key is kept only until you close or reload this page. Export it now if you need it.
           </p>
         )}
-        <p className="mt-1.5 text-[12.5px] text-ink-3">Safari can erase site storage after about 7 days without a visit, so export the key if you want to keep this wallet.</p>
+        <p className="mt-1.5 text-[12.5px] text-ink-3">Browsers, Safari especially, can erase site storage after about 7 days without a visit, so export the key if you want to keep this wallet.</p>
         {key && (
           <div className="mt-2 flex items-center gap-2 rounded-xl bg-bg-2 px-3 py-2">
             <code className="min-w-0 flex-1 break-all font-mono text-[11.5px] text-ink">{key}</code>
