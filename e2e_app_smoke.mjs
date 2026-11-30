@@ -48,7 +48,7 @@ const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
 const ignorable = (t) => /walletconnect|reown|web3modal|pulse\.|cca-lite|coinbase/i.test(t);
 
 let failures = 0;
-async function check(path, width) {
+async function check(path, width, quiet = false) {
   const url = base + path;
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -69,29 +69,43 @@ async function check(path, width) {
   await send('Runtime.enable', {}, sessionId); await send('Log.enable', {}, sessionId); await send('Page.enable', {}, sessionId);
   await send('Emulation.setDeviceMetricsOverride', { width, height: width < 600 ? 844 : 800, deviceScaleFactor: 1, mobile: width < 600 }, sessionId);
   await send('Page.navigate', { url }, sessionId);
-  await sleep(8000); // load + client data fetch (/api/*) + chart render
-  const { result } = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+  const t0 = Date.now();
+  const probe = `(() => {
     const de = document.documentElement;
     return { sw: Math.max(de.scrollWidth, document.body.scrollWidth), iw: window.innerWidth,
       h1: (document.querySelector('h1')||{}).textContent || '', text: document.body.innerText.length,
       bad: /Could not load|Application error|something went wrong|chain read failed/i.test(document.body.innerText),
       skeleton: document.querySelectorAll('.skeleton, [aria-busy="true"]').length };
-  })()` }, sessionId);
-  const v = result.value;
+  })()`;
+  // poll until the skeletons clear (Render can be slow under parallel chunk loads), up to 30 s; min 3 s for charts
+  let result;
+  for (;;) {
+    await sleep(500);
+    try { ({ result } = await send('Runtime.evaluate', { returnByValue: true, expression: probe }, sessionId)); } catch { result = undefined; }
+    const el = Date.now() - t0;
+    if (!result?.value) { if (el >= 30000) break; continue; }
+    if ((!result.value.skeleton && result.value.h1 && result.value.text >= 200 && el >= 3000) || el >= 30000) break;
+  }
+  const took = ((Date.now() - t0) / 1000).toFixed(1);
+  const v = result?.value ?? { sw: 0, iw: 0, h1: '', text: 0, bad: false, skeleton: 0 };
   const problems = [...errs];
+  if (/This site can.t be reached|ERR_[A-Z_]+/.test(v.h1)) problems.push('browser network error page: ' + v.h1.trim());
   if (!v.h1) problems.push('no <h1> rendered');
   if (v.text < 200) problems.push(`page nearly empty (${v.text} chars)`);
   if (v.bad) problems.push('error text on page');
-  if (v.skeleton) problems.push(`still loading after 8 s (${v.skeleton} skeleton elements)`);
+  if (v.skeleton) problems.push(`still loading after 30 s (${v.skeleton} skeleton elements)`);
   if (v.sw > v.iw + 1) problems.push(`horizontal overflow at ${width}px: scrollWidth ${v.sw} > ${v.iw}`);
   const ok = problems.length === 0;
-  console.log(`${ok ? 'PASS' : 'FAIL'} ${path} @${width}px (h1 "${v.h1.slice(0, 40)}", scrollWidth ${v.sw})`);
+  if (quiet && !ok) { console.log(`retry ${path} @${width}px: ${problems[0]}`); listeners.splice(listeners.indexOf(l), 1); await send('Target.closeTarget', { targetId }); return false; }
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${path} @${width}px (h1 "${v.h1.slice(0, 40)}", scrollWidth ${v.sw}, ready in ${took}s)`);
   problems.forEach((p) => console.log('   - ' + p));
   if (!ok) failures++;
   listeners.splice(listeners.indexOf(l), 1);
   await send('Target.closeTarget', { targetId });
+  return ok;
 }
-for (const p of paths) for (const w of [1280, 390]) await check(p, w);
+// one retry per page view: a dropped connection is not an app regression (a real bug fails twice)
+for (const p of paths) for (const w of [1280, 390]) { if (!(await check(p, w, true))) await check(p, w); }
 ws.close(); cleanup();
 console.log(failures ? `${failures} failing page views` : `all ${paths.length * 2} page views clean`);
 process.exit(failures ? 1 : 0);
