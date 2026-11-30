@@ -6,6 +6,7 @@ import { Footer, Header, TabBar } from "@/components/shell";
 import { NetworkBar } from "@/components/network-bar";
 import { DemoWalletBar } from "@/components/demo-wallet-bar";
 import { MotionRoot } from "@/components/motion";
+import { DebugLogger } from "@/components/debug-logger";
 
 const sans = Host_Grotesk({ subsets: ["latin"], variable: "--font-host", display: "swap", weight: ["400", "500", "600", "700"] });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jbm", display: "swap", weight: ["400", "500"] });
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[var(--z-toast)] focus:rounded-md focus:bg-surface focus:px-3 focus:py-2">
             Skip to content
           </a>
+          <DebugLogger />
           <Header />
           <NetworkBar />
           <DemoWalletBar />

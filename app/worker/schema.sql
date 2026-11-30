@@ -89,3 +89,14 @@ CREATE TABLE IF NOT EXISTS drips (
 );
 CREATE INDEX IF NOT EXISTS drips_address_ts_idx ON drips (address, ts DESC);
 CREATE INDEX IF NOT EXISTS drips_ip_ts_idx ON drips (ip, ts DESC);
+
+-- browser debug logs (POST /log, GET /logs): only written when a client opens the app with ?debug=1. Pruned after 3 days.
+CREATE TABLE IF NOT EXISTS client_logs (
+  id      bigserial PRIMARY KEY,
+  ts      timestamptz NOT NULL,
+  session text NOT NULL,
+  kind    text NOT NULL,
+  data    jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS client_logs_session_id_idx ON client_logs (session, id);
+CREATE INDEX IF NOT EXISTS client_logs_ts_idx ON client_logs (ts);
