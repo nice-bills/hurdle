@@ -55,6 +55,18 @@ export function revertName(e: unknown): string | undefined {
   return rev.data?.errorName ?? revertNameFromRaw((rev as unknown as { raw?: string }).raw);
 }
 
+/** " (Name)" or " (data 0x...)" for a contract revert, so a failed row says why (errMsg keeps only the first line, which cuts the signature). */
+export function revertDetail(e: unknown): string {
+  const name = revertName(e);
+  if (name) return ` (${name})`;
+  if (e instanceof BaseError) {
+    const rev = e.walk((x) => x instanceof ContractFunctionRevertedError);
+    const raw = (rev as unknown as { raw?: string } | null)?.raw;
+    if (typeof raw === "string" && raw.length > 2) return ` (data ${raw.slice(0, 74)})`;
+  }
+  return "";
+}
+
 export interface TxReq {
   address: Hex;
   abi: Abi;
@@ -137,7 +149,7 @@ export function makeSender(
       await record(action, vault, hash, ok, ok ? (note ?? null) : "transaction reverted on chain");
       return ok;
     } catch (e) {
-      await record(action, vault, hash ?? null, false, errMsg(e));
+      await record(action, vault, hash ?? null, false, `${errMsg(e)}${revertDetail(e)}`);
       return false;
     }
   }
@@ -262,7 +274,7 @@ export function makeKeeper(db: Db, client: Client) {
   async function arbitrage() {
     if (target === null) await loadTarget();
     if (target === null) return;
-    const s0 = await withRetry(() => readSlot0(client, poolId), "slot0", 4);
+    const s0 = await stableSlot0(poolId, "slot0");
     const gap = s0.tick - target;
     if (Math.abs(gap) <= env.arbThresholdTicks) return;
     const step = Math.min(Math.abs(gap), env.arbMaxTicks);
@@ -290,7 +302,7 @@ export function makeKeeper(db: Db, client: Client) {
     for (let i = 0; i < 15; i++) {
       const s1 = await withRetry(() => readSlot0(client, poolId), "slot0", 4);
       if (s1.sqrtPriceX96 < s0.sqrtPriceX96) {
-        await send("swap_up", null, swap(false, -(10n ** 30n), s0.sqrtPriceX96) as TxReq, `back to sqrtPrice ${s0.sqrtPriceX96}`);
+        await sendReturnLeg("swap_up", swap(false, -(10n ** 30n), s0.sqrtPriceX96) as TxReq, `back to sqrtPrice ${s0.sqrtPriceX96}`);
         return;
       }
       await new Promise((r) => setTimeout(r, 1000));
@@ -348,6 +360,18 @@ export function makeKeeper(db: Db, client: Client) {
   }
 
   /**
+   * Return leg of a round trip. The node that simulates it can lag the node that showed the down leg (PriceLimitAlreadyExceeded,
+   * now a skip); leaving spot displaced until the next arbitrage is worse than a short retry, so try up to 3 times, 2 s apart.
+   */
+  async function sendReturnLeg(action: string, req: TxReq, note: string) {
+    for (let i = 0; i < 3; i++) {
+      if (await send(action, null, req, note)) return true;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    return false;
+  }
+
+  /**
    * Spot read that survives the load-balanced public RPC: right after our own swap a lagging node can still answer with the
    * state before it (the round trip's down leg). The arbitrage then aims at a price spot has already reached and the simulation,
    * served by a fresher node, reverts PriceLimitAlreadyExceeded. Read until two reads 1.5 s apart agree (max 5 reads).
@@ -393,7 +417,7 @@ export function makeKeeper(db: Db, client: Client) {
     for (let i = 0; i < 15; i++) {
       const s1 = await withRetry(() => readSlot0(client, nativePoolId), "slot0 native", 4);
       if (s1.sqrtPriceX96 < s0.sqrtPriceX96) {
-        await send("swap_up_native", null, swapReqFor(nativeKey, false, -(10n ** 30n), s0.sqrtPriceX96), `native back to sqrtPrice ${s0.sqrtPriceX96}`);
+        await sendReturnLeg("swap_up_native", swapReqFor(nativeKey, false, -(10n ** 30n), s0.sqrtPriceX96), `native back to sqrtPrice ${s0.sqrtPriceX96}`);
         return;
       }
       await new Promise((r) => setTimeout(r, 1000));

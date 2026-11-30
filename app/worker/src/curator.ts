@@ -17,7 +17,7 @@ const RECENTRE_MAX_IDLE_BPS = 10_000; // step 1 of a re-centre accepts any idle 
 const SKIP_WARN_AFTER = 2; // consecutive identical skips before the warning shows (RebalanceIncomplete warns at once)
 
 /** Reverts the curator bot expects in normal operation: recorded as skipped, not failed. */
-export const CURATOR_EXPECTED = new Set(["PriceDeviation", "TooManyRebalances", "BondBelowFloor", "RebalanceIncomplete"]);
+export const CURATOR_EXPECTED = new Set(["PriceDeviation", "TooManyRebalances", "BondBelowFloor", "RebalanceIncomplete", "PriceLimitAlreadyExceeded"]);
 const EDGE_FRACTION = 0.2; // re-center when spot is within 20% of the half-width of an edge
 const MAX_IDLE_BPS = 200;
 /** Idle-redeploy tolerances tried in order (bps of NAV). A rung is only used when it is clearly below the vault's current idle, so a rebalance can never leave it worse off. */
@@ -150,7 +150,18 @@ export function makeCurator(db: Db, client: Client) {
     if (full) state.curatorBalanceWei = await withRetry(() => client.getBalance({ address: account.address }), "balance", 4).catch(() => state.curatorBalanceWei);
     const slots = new Map<string, Awaited<ReturnType<typeof readSlot0>>>(); // one slot0 read per pool (v6 pool, v7 native pool)
     const slotOf = async (pid: Hex) => {
-      if (!slots.has(pid)) slots.set(pid, await withRetry(() => readSlot0(client, pid), "slot0", 4));
+      if (!slots.has(pid)) {
+        // two reads 1.5 s apart: right after the keeper's own swaps a lagging RPC node can still show the previous price
+        let cur = await withRetry(() => readSlot0(client, pid), "slot0", 4);
+        for (let i = 0; i < 3; i++) {
+          await sleep(1500);
+          const next = await withRetry(() => readSlot0(client, pid), "slot0", 4);
+          const same = next.sqrtPriceX96 === cur.sqrtPriceX96;
+          cur = next;
+          if (same) break;
+        }
+        slots.set(pid, cur);
+      }
       return slots.get(pid)!;
     };
     const minT = minUsableTick(spacing);

@@ -24,5 +24,6 @@ assert.equal(state.curatorWarnings.size, 0);
 const { revertNameFromRaw, EXPECTED_REVERTS } = await import("../src/keeper.js");
 assert.equal(revertNameFromRaw("0x7c9c6e8f" + "00".repeat(64)), "PriceLimitAlreadyExceeded");
 assert.ok(EXPECTED_REVERTS.has("PriceLimitAlreadyExceeded"));
+assert.ok(CURATOR_EXPECTED.has("PriceLimitAlreadyExceeded"));
 console.log("unit: ok");
 process.exit(0);
