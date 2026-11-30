@@ -239,7 +239,12 @@ async function stepReclaim() {
 
 async function collectEvents() {
   const v = st.vault!;
-  const logs = await pub.getLogs({ address: v, fromBlock: BigInt(st.createBlock!), toBlock: "latest" });
+  const head = await pub.getBlockNumber();
+  const logs = [];
+  for (let from = BigInt(st.createBlock!); from <= head; from += 1000n) {
+    const to = from + 999n < head ? from + 999n : head;
+    logs.push(...(await pub.getLogs({ address: v, fromBlock: from, toBlock: to })));
+  }
   st.events = [];
   for (const l of logs) {
     try {
