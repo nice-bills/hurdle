@@ -11,7 +11,7 @@ const require = createRequire(join(here, '../package.json'));
 const ts = require('typescript');
 const out = join(here, '.wallet-chain.tmp.mjs');
 writeFileSync(out, ts.transpileModule(readFileSync(join(here, '../src/lib/wallet-chain.ts'), 'utf8'), { compilerOptions: { module: 'esnext', target: 'es2022' } }).outputText);
-const { hardenWalletConnect, timing, isSwitchTimeout } = await import(out).finally(() => rmSync(out, { force: true }));
+const { hardenWalletConnect, timing, isSwitchTimeout, patchWalletConnectProvider, needsReconnect } = await import(out).finally(() => rmSync(out, { force: true }));
 timing.switchMs = 300;
 
 function rig(behaviour) {
@@ -56,3 +56,17 @@ function sdkRig(chainOf) {
 // The WalletConnect provider must not echo wallet chain events back as an unprefixed wallet_switchEthereumChain ("1", "515").
 { const { c, provider } = rig(async () => null); let echoed = 0; provider.switchEthereumChain = () => echoed++;
   await c.setup(); provider.switchEthereumChain(1); assert.equal(echoed, 0); console.log('ok  provider switch echo disabled'); }
+
+// eth_sendTransaction through a restored WalletConnect session whose eip155 namespace has no `methods` (the 19:17 iPhone failure).
+function wcProvider({ withRpc = true, sessionMethods } = {}) {
+  const rpc = { namespace: { chains: ['eip155:1301'] }, request(t) { return this.namespace.methods.includes(t.request.method) ? Promise.resolve('0xhash') : Promise.reject(new Error('http')); } };
+  const p = { chainId: 1301, session: sessionMethods ? { namespaces: { eip155: { methods: sessionMethods } } } : undefined, signer: { rpcProviders: withRpc ? { eip155: rpc } : {}, setDefaultChain() {} } };
+  p.request = async (a) => { if (!withRpc) throw new TypeError("undefined is not an object (evaluating 'this.namespace.methods.includes')"); return rpc.request({ request: a }); };
+  return p;
+}
+{ const p = wcProvider({ sessionMethods: ['eth_sendTransaction', 'personal_sign'] }); patchWalletConnectProvider(p);
+  assert.equal(await p.request({ method: 'eth_sendTransaction', params: [{}] }), '0xhash'); console.log('ok  eth_sendTransaction works on a namespace without methods (from session)'); }
+{ const p = wcProvider(); patchWalletConnectProvider(p);
+  assert.equal(await p.request({ method: 'eth_sendTransaction', params: [{}] }), '0xhash'); console.log('ok  eth_sendTransaction works with default methods'); }
+{ const p = wcProvider({ withRpc: false }); patchWalletConnectProvider(p);
+  await assert.rejects(p.request({ method: 'eth_sendTransaction', params: [{}] }), (e) => needsReconnect(e) && /Reconnect your wallet/.test(e.message)); console.log('ok  unrecoverable session -> "Reconnect your wallet"'); }
