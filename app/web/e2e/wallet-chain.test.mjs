@@ -11,7 +11,7 @@ const require = createRequire(join(here, '../package.json'));
 const ts = require('typescript');
 const out = join(here, '.wallet-chain.tmp.mjs');
 writeFileSync(out, ts.transpileModule(readFileSync(join(here, '../src/lib/wallet-chain.ts'), 'utf8'), { compilerOptions: { module: 'esnext', target: 'es2022' } }).outputText);
-const { hardenWalletConnect, timing, isSwitchTimeout, patchWalletConnectProvider, bindWagmiConfig, needsReconnect, isWrongNetworkError, sessionChainIds, isNoSessionError, isStaleSession, StaleWalletSession, dropStaleSession, sessionLooksDead, WC_REQUEST_TIMEOUT_MS } = await import(out).finally(() => rmSync(out, { force: true }));
+const { hardenWalletConnect, timing, isSwitchTimeout, patchWalletConnectProvider, bindWagmiConfig, needsReconnect, isWrongNetworkError, sessionChainIds, isNoSessionError, isStaleSession, StaleWalletSession, dropStaleSession, sessionLooksDead, WC_REQUEST_TIMEOUT_MS, findWalletSlow } = await import(out).finally(() => rmSync(out, { force: true }));
 timing.switchMs = 300;
 
 function rig(behaviour) {
@@ -134,8 +134,15 @@ assert.ok(!isNoSessionError(new Error('User rejected the request.'))); console.l
   await assert.rejects(q.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] }), (e) => isStaleSession(e) && /lost this connection/.test(e.message));
   assert.deepEqual(deleted, [p.session.topic]); assert.equal(q.signer.session, undefined); console.log('ok  Invalid Id -> session removed locally, "MetaMask lost this connection"'); }
 { WC_REQUEST_TIMEOUT_MS.tx = 200; const deleted = []; const { p } = liveWc({ accounts: ['eip155:1:0xabc', 'eip155:1301:0xabc'] }); p.chainId = 1301; p.signer.client.session.delete = async (t) => deleted.push(t);
-  const q = { ...p, __hurdlePatched: false }; q.request = () => new Promise(() => {}); patchWalletConnectProvider(q);
-  const t0 = Date.now(); await assert.rejects(q.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] }), (e) => isStaleSession(e));
-  assert.ok(Date.now() - t0 < 1000 && deleted.length === 1); console.log('ok  45 s cap (shrunk) on eth_sendTransaction ends with the reconnect hint'); }
+  let approve; const q = { ...p, __hurdlePatched: false }; q.request = () => new Promise((r) => (approve = r)); patchWalletConnectProvider(q);
+  const t0 = Date.now(); let slow; await assert.rejects(q.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] }), (e) => (slow = findWalletSlow(e)) && !isStaleSession(e));
+  assert.ok(Date.now() - t0 < 1000); assert.equal(deleted.length, 0); assert.equal(q.signer.session, p.signer.session);
+  // the user approves after the cap: the same request still resolves with the hash, and the session was never touched
+  const HASH = '0x' + 'ab'.repeat(32); approve(HASH); assert.equal(await slow.late, HASH); assert.equal(deleted.length, 0);
+  console.log('ok  45 s cap: no disconnect, request stays alive, late hash arrives'); }
+{ WC_REQUEST_TIMEOUT_MS.tx = 100; const deleted = []; const { p } = liveWc({ accounts: ['eip155:1:0xabc', 'eip155:1301:0xabc'] }); p.chainId = 1301; p.signer.client.session.delete = async (t) => deleted.push(t);
+  let fail; const q = { ...p, __hurdlePatched: false }; q.request = () => new Promise((_, rej) => (fail = rej)); patchWalletConnectProvider(q);
+  await assert.rejects(q.request({ method: 'eth_sendTransaction', params: [{}] }), (e) => Boolean(findWalletSlow(e)));
+  fail({ code: 1, message: 'Invalid Id' }); await new Promise((r) => setTimeout(r, 50)); assert.equal(deleted.length, 1); console.log('ok  a late Invalid Id after the cap still cleans the session up'); WC_REQUEST_TIMEOUT_MS.tx = 45000; }
 { const { p } = liveWc(); assert.equal(sessionLooksDead(p), false); p.session.expiry = Math.floor(Date.now() / 1000) - 5; assert.equal(sessionLooksDead(p), true);
   p.session.expiry = Math.floor(Date.now() / 1000) + 600; p.signer.client.session.get = () => { throw new Error('No matching key. session topic doesn\'t exist'); }; assert.equal(sessionLooksDead(p), true); console.log('ok  expired or unknown session topic is detected on wake'); }

@@ -344,9 +344,21 @@ export function isWrongNetworkError(e: unknown): boolean {
   return false;
 }
 
-const capTx = <T,>(p: Promise<T>): Promise<T> => {
+/**
+ * Stop waiting after 45 s, but keep the request alive: approving MetaMask's high-risk warning can take longer, and the session
+ * is fine. A late "Invalid Id" still cleans the session up.
+ */
+const capTx = <T,>(p: Promise<T>, onLateDead: (e: unknown) => void): Promise<T> => {
   let t: ReturnType<typeof setTimeout>;
-  return Promise.race([p, new Promise<never>((_, rej) => (t = setTimeout(() => rej(new StaleWalletSession()), WC_REQUEST_TIMEOUT_MS.tx)))]).finally(() => clearTimeout(t));
+  const slow = new Promise<never>((_, rej) => {
+    t = setTimeout(() => {
+      p.catch((e) => {
+        if (isNoSessionError(e)) onLateDead(e);
+      });
+      rej(new WalletSlow(p));
+    }, WC_REQUEST_TIMEOUT_MS.tx);
+  });
+  return Promise.race([p, slow]).finally(() => clearTimeout(t));
 };
 export function patchWalletConnectProvider(provider: WcProvider) {
   const p = provider as WcProvider & { __hurdlePatched?: boolean; switchEthereumChain?: (id: number) => void };
@@ -382,8 +394,9 @@ export function patchWalletConnectProvider(provider: WcProvider) {
       if (target && have.length && !have.includes(target) && !isConfirmedChain(p, target)) await realSwitchWalletConnect(p, target);
     }
     try {
-      return await (args.method === "eth_sendTransaction" ? capTx(orig(args, expiry)) : orig(args, expiry));
+      return await (args.method === "eth_sendTransaction" ? capTx(orig(args, expiry), () => void dropStaleSession(p)) : orig(args, expiry));
     } catch (err) {
+      if (err instanceof WalletSlow) throw err; // keep the session and the request alive
       if (err instanceof StaleWalletSession) {
         await dropStaleSession(p);
         throw err;
@@ -417,6 +430,19 @@ export class StaleWalletSession extends Error {
     super("MetaMask lost this connection. Tap Connect to link it again.");
     this.name = "StaleWalletSession";
   }
+}
+/** The wallet has not answered yet. The request is still alive: `late` settles when it does (a tx hash, or an error). */
+export class WalletSlow extends Error {
+  late: Promise<unknown>;
+  constructor(late: Promise<unknown>) {
+    super("No answer from MetaMask yet.");
+    this.name = "WalletSlow";
+    this.late = late;
+  }
+}
+export function findWalletSlow(e: unknown): WalletSlow | undefined {
+  for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) if (x instanceof WalletSlow || x.name === "WalletSlow") return x as WalletSlow;
+  return undefined;
 }
 export function isStaleSession(e: unknown): boolean {
   for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) if (x instanceof StaleWalletSession || x.name === "StaleWalletSession") return true;

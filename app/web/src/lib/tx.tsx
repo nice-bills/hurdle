@@ -9,7 +9,7 @@ import { getAccount, simulateContract, switchChain, waitForTransactionReceipt, w
 import { wagmiConfig } from "@/components/providers";
 import { CHAIN_ID, txUrl } from "./chain";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
-import { isStaleSession, isSwitchTimeout, isWrongNetworkError, needsReconnect, refreshWalletChain } from "./wallet-chain";
+import { findWalletSlow, isNoSessionError, isStaleSession, isSwitchTimeout, isWrongNetworkError, needsReconnect, refreshWalletChain } from "./wallet-chain";
 import { decodeError, type DecodedError } from "./errors";
 import { isActive, isFinal, txStore, useTxEntries } from "./tx-store";
 
@@ -99,6 +99,20 @@ export function useTx(name?: string) {
 
   const run = useCallback(
     async (label: string, req: WriteReq): Promise<TransactionReceipt | null> => {
+      // After the wallet returned a hash: wait for the receipt and finish the card. Also used when a hash arrives late.
+      const settle = async (hash: `0x${string}`): Promise<TransactionReceipt | null> => {
+        setState({ phase: "pending", label, hash });
+        const rc = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: CHAIN_ID });
+        if (rc.status !== "success") {
+          setState({ phase: "failed", label, hash, error: { title: "Reverted onchain", detail: "The transaction was mined but reverted. Open it on the explorer for the trace." } });
+          return null;
+        }
+        setState({ phase: "confirmed", label, hash });
+        // Public RPC nodes lag a few seconds behind the receipt; re-read until they catch up (stale share balance seen live).
+        qc.invalidateQueries();
+        for (const ms of [1500, 4000, 8000, 15000]) setTimeout(() => qc.invalidateQueries(), ms);
+        return rc;
+      };
       try {
         const acct = getAccount(wagmiConfig);
         if (!acct.address) throw new Error("Connect a wallet first.");
@@ -135,18 +149,25 @@ export function useTx(name?: string) {
           setState({ phase: "signing", label });
           hash = await withSignTimeout(writeContract(wagmiConfig, (sim as unknown as { request: never }).request));
         }
-        setState({ phase: "pending", label, hash });
-        const rc = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: CHAIN_ID });
-        if (rc.status !== "success") {
-          setState({ phase: "failed", label, hash, error: { title: "Reverted onchain", detail: "The transaction was mined but reverted. Open it on the explorer for the trace." } });
+        return await settle(hash);
+      } catch (e) {
+        const slow = findWalletSlow(e);
+        if (slow) {
+          // 45 s without an answer: do NOT disconnect (a high-risk approval can take longer). The request stays alive; if the hash
+          // arrives later the card resumes into Onchain / Done.
+          setState({ phase: "failed", label, error: { title: "No answer from MetaMask yet", detail: "If you approved it, it will show here. Otherwise tap Connect to re-link." } as DecodedError, retry: () => connectRef.current?.() });
+          void slow.late.then(
+            (h) => {
+              if (typeof h === "string" && /^0x[0-9a-fA-F]{64}$/.test(h)) void settle(h as `0x${string}`).catch((err) => setState({ phase: "failed", label, hash: h as `0x${string}`, error: decodeError(err) }));
+            },
+            (err) => {
+              if (isNoSessionError(err)) {
+                setState({ phase: "failed", label, error: { title: "MetaMask lost this connection", detail: "Tap Connect to link it again." } as DecodedError, retry: () => connectRef.current?.() });
+              } else setState({ phase: "failed", label, error: decodeError(err) });
+            },
+          );
           return null;
         }
-        setState({ phase: "confirmed", label, hash });
-        // Public RPC nodes lag a few seconds behind the receipt; re-read until they catch up (stale share balance seen live).
-        qc.invalidateQueries();
-        for (const ms of [1500, 4000, 8000, 15000]) setTimeout(() => qc.invalidateQueries(), ms);
-        return rc;
-      } catch (e) {
         if (isStaleSession(e)) {
           // MetaMask dropped this WalletConnect session (the lib already removed it locally): the retry button opens the connect modal.
           setState({ phase: "failed", label, error: { title: "MetaMask lost this connection", detail: "Tap Connect to link it again." } as DecodedError, retry: () => connectRef.current?.() });
