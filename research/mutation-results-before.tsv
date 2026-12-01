@@ -1,0 +1,166 @@
+M001	killed	V2Features:V2Features.test_windowClosesAt301AndReopensNextEpoch	35
+M002	survived		54
+M003	killed	Audit2Regression:Audit2Regression.test_M_trackingParWithNavGrowthNotFired	32
+M004	survived		58
+M005	killed	V5Features:V5Features.test_mintBurnTransferEvents	38
+M006	killed	HurdleInvariant:HurdleInvariantTest.invariant_sharesSumToTotalSupply	39
+M007	survived		70
+M008	survived		69
+M009	survived		66
+M010	killed	V2Features:V2Features.test_newcomerFairness_vaultAhead	30
+M011	killed	Audit3Regression:Audit3Regression.test_B_depositIntoFiredUnparkedVault	29
+M012	killed	Audit2Regression:Audit2Regression.test_E_perShareDeficitUnchangedByWithdraw	29
+M013	killed	Audit2Regression:Audit2Regression.test_7_washBeforeWithdrawDoesNotChangeCarry	27
+M014	killed	Audit2Regression:Audit2Regression.test_E_perShareDeficitUnchangedByWithdraw	26
+M015	killed	setup/other failure	32
+M016	killed	setup/other failure	59
+M017	survived		67
+M018	survived		67
+M019	killed	Audit2Regression:Audit2Regression.test_7_washBeforeWithdrawDoesNotChangeCarry	36
+M020	survived		65
+M021	survived		68
+M022	survived		65
+M023	killed	Audit2Regression:Audit2Regression.test_7_washBeforeWithdrawDoesNotChangeCarry	29
+M024	killed	HurdleVault:HurdleVaultTest.test_midEpochWithdrawRecoupsDeficitFirst	27
+M025	killed	Audit3Regression:Audit3Regression.test_A_depositGateUsesDepositorShares	28
+M026	survived		51
+M027	killed	HurdleVault:HurdleVaultTest.test_depositOnlyAtSettlement	36
+M028	killed	Audit3Regression:Audit3Regression.test_A_depositGateUsesDepositorShares	36
+M029	killed	BranchCoverage:BranchCoverageTest.test_depositIntoUnstartedVaultReverts	35
+M030	survived		55
+M031	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	32
+M032	killed	V4Features:V4Features.test_nonFiredVaultWithDeficitStillReverts	36
+M033	survived		64
+M034	killed	Audit2Regression:Audit2Regression.test_M_trackingParWithNavGrowthNotFired	44
+M035	survived		63
+M036	killed	V2Features:V2Features.test_reclaimBond_guards	36
+M037	killed	HurdleVault:HurdleVaultTest.test_midEpochWithdrawRecoupsDeficitFirst	35
+M038	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	28
+M039	survived		50
+M040	killed	Audit2Regression:Audit2Regression.test_F_settleTiming	32
+M041	survived		57
+M042	invalid	compile error	2
+M043	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	37
+M044	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	35
+M045	survived		51
+M046	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	34
+M047	killed	AuditV7PoC:V7MissingTransferEventsPoC.test_poc_settlerBountyMintedWithoutTransferEvent	36
+M048	killed	setup/other failure	50
+M049	killed	setup/other failure	58
+M050	killed	V3Features:V3Features.test_noBountyOnImplicitSettle	43
+M051	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	31
+M052	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	29
+M053	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	28
+M054	killed	NoiseNeutrality:NoiseNeutralityTest.testFuzz_noiseNeutrality	28
+M055	survived		53
+M056	killed	HurdleVault:HurdleVaultTest.test_curatorSharesAbsorbOwnMiss	39
+M057	killed	ProofClaims:ProofClaimsTest.testFuzz_previewDepositWithinFeeDrift	38
+M058	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	27
+M059	killed	HurdleVault:HurdleVaultTest.test_curatorSharesAbsorbOwnMiss	28
+M060	killed	Audit3Regression:Audit3Regression.test_A_depositGateUsesDepositorShares	28
+M061	killed	BackedCurator:BackedCuratorTest.test_transferMidPeriodKeepsAccrual	29
+M062	killed	Audit2Regression:Audit2Regression.test_D_firedInsideCuratorRebalanceStaysParked	28
+M063	killed	ProofClaims:ProofClaimsTest.testFuzz_previewDepositWithinFeeDrift	29
+M064	killed	ShortfallPayout:ShortfallPayoutTest.test_coveredMiss_depositorsAtPar_curatorHolds20pct	28
+M065	killed	NoiseNeutrality:NoiseNeutralityTest.testFuzz_noiseNeutrality	29
+M066	killed	Audit2Regression:Audit2Regression.test_11_depositRevertsWhenSpotPushed	28
+M067	killed	Benchmark:BenchmarkTest.test_feeCapBindsWhenElapsedTiny	27
+M068	survived		58
+M069	survived		58
+M070	killed	AuditV7PoC:V7DynamicFeeCapPoC.test_poc_dynamicFeePoolDrainsBondBeyondTierCalibration	44
+M071	killed	ProofClaims:ProofClaimsTest.testFuzz_previewDepositWithinFeeDrift	26
+M072	killed	Audit3Regression:Audit3Regression.test_A_depositGateUsesDepositorShares	27
+M073	killed	ConcentrationCarry:ConcentrationCarryTest.testFuzz_staticRangeNeverEarnsCarry	28
+M074	survived		61
+M075	killed	Audit2Regression:Audit2Regression.test_7_washBeforeWithdrawDoesNotChangeCarry	38
+M076	survived		57
+M077	killed	HurdleVault:HurdleVaultTest.test_midEpochWithdrawPaysCarry	33
+M078	killed	Audit3Regression:Audit3Regression.test_A_depositGateUsesDepositorShares	27
+M079	killed	ConcentrationCarry:ConcentrationCarryTest.testFuzz_staticRangeNeverEarnsCarry	29
+M080	survived		56
+M081	survived		59
+M082	killed	Audit2Regression:Audit2Regression.test_7_washBeforeWithdrawDoesNotChangeCarry	43
+M083	killed	Audit2Regression:Audit2Regression.test_F_settleTiming	28
+M084	killed	Audit2Regression:Audit2Regression.test_M_trackingParWithNavGrowthNotFired	27
+M085	killed	ProofClaims:ProofClaimsTest.test_fourSandwichedRebalancesLoseLessThanBond	28
+M086	killed	Audit3Regression:Audit3Regression.test_A_depositGateUsesDepositorShares	29
+M087	killed	Audit2Regression:Audit2Regression.test_K_firedParksNotCapped	29
+M088	survived		49
+M089	survived		59
+M090	killed	BranchCoverage:BranchCoverageTest.test_constructorGuards	38
+M091	killed	Benchmark:BenchmarkTest.setUp	38
+M092	killed	Audit2Regression:Audit2Regression.test_11_depositRevertsWhenSpotPushed	34
+M093	killed	Audit2Regression:Audit2Regression.test_M_thirdPartyFillThenDriftNotFired	30
+M094	survived		51
+M095	killed	BranchCoverage:BranchCoverageTest.test_swapBandsDisjointRerangesWithoutSwap	36
+M096	killed	BackedCurator:BackedCuratorTest.test_firedReclaimRedeemPaysEveryonePro_rataAndEmpties	38
+M097	survived		58
+M098	killed	ParHistory:ParHistoryTest.test_windowsCompose	41
+M099	survived		88
+M100	killed	ParHistory:ParHistoryTest.test_matchesVaultBenchmarkWithFees	13
+M101	survived		59
+M102	survived		54
+M103	killed	ParHistory:ParHistoryTest.test_ringWraparound	17
+M104	survived		54
+M105	survived		51
+M106	survived		51
+M107	killed	ParHistory:ParHistoryTest.test_matchesVaultParOverAnEpoch	10
+M108	killed	ParHistory:ParHistoryTest.test_matchesVaultBenchmarkWithFees	9
+M109	survived		41
+M110	killed	ParHistory:ParHistoryTest.test_gapInterpolationAndEdges	17
+M111	killed	ParHistory:ParHistoryTest.test_matchesVaultBenchmarkWithFees	18
+M112	killed	ParHistory:ParHistoryTest.test_gapInterpolationAndEdges	12
+M113	killed	ParHistory:ParHistoryTest.test_matchesVaultBenchmarkWithFees	10
+M114	survived		44
+M115	killed	BackedCurator:BackedCuratorTest.test_lateBackerAfterGain	18
+M116	survived		50
+M117	killed	BackedCurator:BackedCuratorTest.test_firstBackerOneToOne	20
+M118	survived		41
+M119	survived		52
+M120	killed	BackedCurator:BackedCuratorTest.test_carryHaircutAfterShortfallStaysSolvent	19
+M121	survived		39
+M122	killed	BackedCurator:BackedCuratorTest.test_carrySplit	18
+M123	killed	BackedCurator:BackedCuratorTest.test_carryHaircutAfterShortfallStaysSolvent	13
+M124	killed	BackedCurator:BackedCuratorTest.test_firedReclaimRedeemPaysEveryonePro_rataAndEmpties	12
+M125	survived		55
+M126	survived		54
+M127	survived		55
+M128	survived		48
+M129	survived		52
+M130	killed	BackedCurator:BackedCuratorTest.test_firedReclaimRedeemPaysEveryonePro_rataAndEmpties	27
+M131	survived		53
+M132	survived		44
+M133	survived		43
+M134	killed	BackedCurator:BackedCuratorTest.test_carryHaircutAfterShortfallStaysSolvent	9
+M135	killed	setup/other failure	42
+M136	killed	BackedCurator:BackedCuratorTest.test_carrySplit	15
+M137	survived		58
+M138	killed	BackedCurator:BackedCuratorTest.test_twoStepOperatorTransfer	23
+M139	survived		41
+M140	survived		41
+M141	invalid	compile error	0
+M142	killed	HurdleHook:HurdleHookTest.test_twapExactBetweenRingEntries	33
+M143	killed	V3Features:V3Features.test_rebalanceRevertsWhenShortAndLongTwapDisagree	26
+M144	killed	HurdleHook:HurdleHookTest.test_twapTickRevertsOnYoungPool	26
+M145	killed	HurdleHook:HurdleHookTest.test_ringBufferWrapsAndKeepsRecentHistory	29
+M146	survived		62
+M147	survived		61
+M148	killed	HurdleVault:HurdleVaultTest.test_rebalanceRevertsWhenTwapLagsReference	44
+M149	killed	Audit2Regression:Audit2Regression.test_7_washBeforeSettleDoesNotChangeBench	24
+M150	killed	Audit2Regression:Audit2Regression.test_7_washBeforeSettleDoesNotChangeBench	26
+M151	killed	AuditPoC:AuditPoC.test_F1_noArbDepositWithdrawInKind	27
+M152	killed	HurdleHook:HurdleHookTest.test_positiveNonIntegerMeanTruncates	33
+M153	killed	Audit2Regression:Audit2Regression.test_7_washBeforeSettleDoesNotChangeBench	31
+M154	killed	HurdleHook:HurdleHookTest.test_consultRevertsWithoutEnoughHistory	39
+M155	killed	AuditV7PoC:V7MissingTransferEventsPoC.test_poc_settlerBountyMintedWithoutTransferEvent	29
+M156	invalid	compile error	0
+M157	killed	Audit2Regression:Audit2Regression.test_K_firedParksNotCapped	34
+M158	survived		53
+M159	survived		62
+M160	killed	Audit2Regression:Audit2Regression.test_7_washBeforeSettleDoesNotChangeBench	38
+M161	killed	HurdleInvariant:HurdleInvariantTest.setUp	33
+M162	killed	V4Features:V4Features.test_firedVaultDepositIgnoresCapacityFloor	30
+M163	killed	AuditPoC:AuditPoC.test_F2_laggedTwapRebalanceBlocked	29
+M164	killed	Audit2Regression:Audit2Regression.test_7_washBeforeSettleDoesNotChangeBench	29
+M165	killed	HurdleHook:HurdleHookTest.test_donateReverts	28
+M166	killed	Audit2Regression:Audit2Regression.test_7_washBeforeWithdrawDoesNotChangeCarry	22
