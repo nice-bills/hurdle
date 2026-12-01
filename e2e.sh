@@ -81,6 +81,13 @@ done
 pass
 fi
 
+if step "d2. par fixtures reproduce; forge par test over every settlement (REPLAY=1, <= 0.001 bp)"; then
+python3 -I data/par_reference.py check || die "committed data/par_reference fixtures differ from a fresh regeneration"
+REPLAY=1 forge test --match-contract ParMatchesOffchain -vv 2>&1 | tee "$SCRATCH/parmatch.txt" | grep -E "week:|settlements compared|max \||tolerance|Suite result" || true
+grep -q "Suite result: ok. 5 passed; 0 failed; 0 skipped" "$SCRATCH/parmatch.txt" || die "ParMatchesOffchain full run did not pass all 5 tests"
+pass
+fi
+
 if step "e. build UI JSON"; then
 for w in "${WEEKS[@]}"; do IFS=: read -r date scen label <<<"$w"
   python3 -I demo/build_json.py "demo/out/$scen.csv" "$label" | cut -c1-160
