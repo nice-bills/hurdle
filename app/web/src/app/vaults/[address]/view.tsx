@@ -10,6 +10,7 @@ import { KeeperRuns } from "@/components/keeper-runs";
 import { usdPerEthFromSqrt, usdPerEthFromTick } from "@/lib/math";
 import type { VaultDetail, VaultEvent } from "@/lib/types";
 import { ActionPanel } from "@/components/actions";
+import { BackedBadge } from "@/components/back-panel";
 import { Legend, ParChart } from "@/components/par-chart";
 import { RangeBar } from "@/components/range-bar";
 import { Address, Chip, Disclosure, Note, Segmented, SignedValue, Skeleton, SourceBadge, StatusPill, Term, useNow } from "@/components/ui";
@@ -66,6 +67,7 @@ function Loaded({ d }: { d: VaultDetail }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="truncate text-[28px] font-medium leading-tight tracking-[-0.03em]">{vaultName(v)}</h1>
+            <BackedBadge vault={v.address} curator={v.curator} />
             {v.status !== "ACTIVE" && <StatusPill status={v.status} size="sm" />}
           </div>
           <Address value={v.address} className="text-ink-3" />

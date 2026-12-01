@@ -6,8 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { decodeEventLog, formatUnits, isAddress, maxUint256, parseUnits, type Address } from "viem";
 import { useAccount, useReadContracts } from "wagmi";
-import { erc20Abi, factoryAbi, vaultAbi } from "@/shared/abis";
-import { ADDR, BOND, CHAIN_ID, POOL_KEY, V7_FACTORY, WETH_IS_0, txUrl } from "@/lib/chain";
+import { backedCuratorFactoryAbi, erc20Abi, factoryAbi, vaultAbi } from "@/shared/abis";
+import { ADDR, BACKED_FACTORY, BOND, CHAIN_ID, POOL_KEY, V7_FACTORY, WETH_IS_0, txUrl } from "@/lib/chain";
 import { useOverview, useVaultDetail } from "@/lib/hooks";
 import { fmtEth, fmtNum, fmtToken, fmtUsd, short } from "@/lib/format";
 import { bondToUsd, usdPerEthFromTick } from "@/lib/math";
@@ -180,6 +180,10 @@ function CreateForm() {
   };
   const [p, setP] = useState<Params>(DEFAULTS);
   const [name, setName] = useState("");
+  const [backable, setBackable] = useState(false);
+  const [cut, setCut] = useState("20");
+  const cutBps = Math.round(Number(cut) * 100);
+  const cutOk = !backable || (cutBps >= 0 && cutBps <= 5000);
   const val = validate(p);
   const set = (k: keyof Params) => (s: string) => setP((x) => ({ ...x, [k]: s }));
   return (
@@ -193,15 +197,40 @@ function CreateForm() {
         <NumField id="c-bond" label="Bond floor" unit="% NAV" value={p.minBond} onChange={set("minBond")} err={val.errs.minBond} />
         <NumField id="c-epoch" label="Epoch" unit="seconds" value={p.epoch} onChange={set("epoch")} err={val.errs.epoch} />
       </div>
+      {BACKED_FACTORY && (
+        <div className="space-y-3">
+          <label className="flex items-start gap-2 text-[14px] font-medium">
+            <input type="checkbox" checked={backable} onChange={(e) => setBackable(e.target.checked)} className="mt-1 accent-[var(--bar)]" />
+            <span>Let others back this vault<span className="mt-0.5 block text-[12.5px] font-normal text-ink-2">Backers post the bond and share your carry. You pick the ranges.</span></span>
+          </label>
+          {backable && <NumField id="c-cut" label="Your cut of the carry" unit="%" value={cut} onChange={setCut} err={cutOk ? undefined : "Between 0% and 50%."} />}
+        </div>
+      )}
       {val.errs.dev && <Note tone="warn">Max tick deviation: {val.errs.dev}</Note>}
       <Disclosure label="Advanced">
         <NumField id="c-dev" label="Max tick deviation" unit="ticks" value={p.dev} onChange={set("dev")} err={val.errs.dev} />
       </Disclosure>
       {address && <button
         className={btn.primary + " w-full sm:w-auto"}
-        disabled={!val.ok || tx.busy}
+        disabled={!val.ok || !cutOk || tx.busy}
         onClick={async () => {
           setPendingName(cleanName(name));
+          if (backable && BACKED_FACTORY) {
+            // the operator (you) picks ranges; the new BackedCurator is the vault's curator and anyone can back it
+            const brc = await tx.run("Create vault", { address: BACKED_FACTORY, abi: backedCuratorFactoryAbi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch, address!, cutBps, cleanName(name) ? `Hurdle Backing: ${cleanName(name)}` : "Hurdle Backing"] } as never);
+            if (!brc) return;
+            for (const log of brc.logs) {
+              try {
+                const ev = decodeEventLog({ abi: backedCuratorFactoryAbi, data: log.data, topics: log.topics });
+                if (ev.eventName === "BackedCuratorCreated") {
+                  window.location.assign(`/vaults/${(ev.args as unknown as { vault: string }).vault}`);
+                  return;
+                }
+              } catch {}
+            }
+            setLost({ hash: brc.transactionHash, looking: false, miss: false });
+            return;
+          }
           const rc = await tx.run("Create vault", { address: V7_FACTORY ?? ADDR.factory, abi: factoryAbi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch] });
           if (!rc) return;
           for (const log of rc.logs) {

@@ -9,6 +9,7 @@ import type { VaultSummary } from "@/lib/types";
 import { nameOverride, useNameOverrides } from "@/lib/vault-names";
 import { BondMeter, Chip, StatusPill, useNow } from "./ui";
 import { Countdown } from "./motion";
+import { BackedBadge } from "./back-panel";
 
 export function epochInfo(v: Pick<VaultSummary, "epochStart" | "epochSeconds" | "fired">, now: number) {
   const end = v.epochStart + v.epochSeconds;
@@ -55,7 +56,7 @@ export function VaultRow({ v, price, bondIsWeth = BOND_IS_WETH }: { v: VaultSumm
       <span className="flex min-w-0 flex-1 items-center gap-3">
         <Monogram name={name} size={34} />
         <span className="min-w-0">
-          <span className="block truncate text-[15px] font-medium">{name}</span>
+          <span className="flex items-center gap-2"><span className="truncate text-[15px] font-medium">{name}</span><BackedBadge vault={v.address} curator={v.curator} /></span>
           {v.status !== "ACTIVE" && <span className={`block text-[12.5px] ${v.status === "FIRED" ? "text-bad" : "text-ice"}`}>{v.status === "FIRED" ? "Fired" : "Frozen"}</span>}
         </span>
       </span>

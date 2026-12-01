@@ -97,6 +97,8 @@ export const LEGACY_POOL: PoolRef = {
 const V7 = (deployment as { v7?: { factory: string; nativePoolId: string; nativePatientVault: string; nativeChaserVault: string; recklessVault?: string } }).v7;
 export const FACTORIES: Address[] = [ADDR.factory, ...(V7 ? [V7.factory as Address] : [])];
 export const V7_FACTORY = V7?.factory as Address | undefined;
+/** BackedCuratorFactory ("Let others back this vault"); absent until deployed. Its vaults come from the v7 factory. */
+export const BACKED_FACTORY = (deployment as { backed?: { factory?: string } }).backed?.factory as Address | undefined;
 const NATIVE_VAULTS = V7 ? [V7.nativePatientVault, V7.nativeChaserVault].map((a) => a.toLowerCase()) : [];
 /** ETH is currency0 like mWETH in the v6 pool, so the price orientation (wethIs0) is the same. */
 export const NATIVE_POOL: PoolRef = { poolId: (V7?.nativePoolId ?? POOL_ID) as Hex, hook: ADDR.hook, wethIs0: true };
