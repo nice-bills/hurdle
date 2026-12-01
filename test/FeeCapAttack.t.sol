@@ -170,9 +170,10 @@ contract FeeCapAttackTest is Test, Deployers {
         uint256 navNow;
         uint256 bench;
         uint256 paid;
+        uint256 take;
         for (uint256 i; i < logs.length; ++i) {
             if (logs[i].topics[0] == IHurdleVault.Settled.selector) {
-                (navNow, bench,, paid,,) = abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, uint256, uint160));
+                (navNow, bench, take, paid,,) = abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, uint256, uint160));
             }
         }
         console2.log("in-range: vault real fee gain (nav - start nav, wei):", navNow - nav0);
@@ -185,5 +186,9 @@ contract FeeCapAttackTest is Test, Deployers {
         assertFalse(vault.fired());
         // README: the real gain is a large multiple of par's uncapped credit (measured ~82x here).
         assertGe((navNow - nav0) / uncapped, 50, "concentration factor below 50x (update README)");
+        // v8: that concentration is leverage, not skill. The vault is its own lazy twin, so the curator earns no carry
+        // on it (v7 paid carryBps x (nav - par), about 7% of NAV here).
+        assertLe(take, 1e6, "leverage carry paid on the wash fees");
+        assertGt((navNow - bench) * 2000 / 10_000, nav0 / 100, "scenario: v7 would have paid >1% of NAV in carry");
     }
 }

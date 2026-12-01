@@ -171,6 +171,20 @@ abstract contract VaultFixture is Test, Deployers {
         }
     }
 
+    /// A curator who manages well: starts +-120 ticks around spot, then re-ranges to a range skewed up to
+    /// [-60, +300] ahead of a +3% move, and the price walks there. It beats par and its lazy twin (the +-120
+    /// range, which ends all token1 out of range), so carry is paid. Leaves the epoch unsettled.
+    function _skilledEpoch(HurdleVault v) internal {
+        (,, uint128 liq) = v.position();
+        if (liq == 0) _recenter(v, 120);
+        int24 c = _floorTick();
+        vm.prank(CURATOR);
+        v.rebalance(c - 60, c + 300);
+        for (int24 d = 100; d <= 300; d += 100) _moveTo(c + d);
+        for (uint256 i; i < 10; ++i) _moveTo(c + (i % 2 == 0 ? int24(240) : int24(160)));
+        _moveTo(c + 300);
+    }
+
     /// One narrow re-center per epoch on a steady trend.
     function _losingEpoch(int24 tick) internal returns (int24) {
         _recenter(vault, 120);
@@ -190,6 +204,19 @@ abstract contract VaultFixture is Test, Deployers {
         unchecked {
             return vault.benchmark(n, s0, s1, g0 - f0, g1 - f1, block.timestamp - ts);
         }
+    }
+
+    /// The carry hurdle max(par, lazy twin), on the live fee growth (no swaps in the current block).
+    function _hurdleNow() internal view returns (uint256) {
+        (, uint160 s0, uint256 f0, uint256 f1, uint256 n) = vault.start();
+        (uint256 g0, uint256 g1) = manager.getFeeGrowthGlobals(key.toId());
+        uint160 s1 = TickMath.getSqrtPriceAtTick(hook.twapTick(key.toId()));
+        uint256 twin;
+        unchecked {
+            twin = vault.lazyTwin(n, s0, s1, g0 - f0, g1 - f1);
+        }
+        uint256 par = _benchNow();
+        return twin > par ? twin : par;
     }
 
     function _positionValue(HurdleVault v, uint128 liq) internal view returns (uint256) {

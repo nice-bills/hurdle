@@ -88,8 +88,24 @@ abstract contract BackedBase is VaultFixture {
         return tick;
     }
 
-    /// Patient: tight range in a choppy flat market beats par; ends with a settle (carry shares to the curator).
+    /// A curator who manages well beats par and its lazy twin (see VaultFixture._skilledEpoch); ends with a settle
+    /// (carry shares to the curator).
     function _gain() internal {
+        _moveTo(0);
+        _opRecenter(120);
+        int24 c = _floorTick();
+        vm.prank(OP);
+        backed.rebalance(c - 60, c + 300);
+        for (int24 d = 100; d <= 300; d += 100) _moveTo(c + d);
+        for (uint256 i; i < 10; ++i) _moveTo(c + (i % 2 == 0 ? int24(240) : int24(160)));
+        _moveTo(c + 300);
+        vm.prank(KEEPER);
+        vault.settle();
+    }
+
+    /// A choppy flat market harvested by a static +-600 range: beats par by a lot, so it refills the bond from the
+    /// excess, but the lazy twin of that same range is ahead of it, so no carry is paid.
+    function _refill() internal {
         _opRecenter(600);
         for (uint256 i; i < 60; ++i) _moveTo(i % 2 == 0 ? int24(300) : int24(-300));
         _moveTo(0);
@@ -171,7 +187,7 @@ contract BackedCuratorTest is BackedBase {
         uint256 perAfterLoss = backed.bondPerToken();
         uint256 tokensAfterLoss = backed.previewBack(1e18);
         assertGt(vault.deficit(), 0, "scenario: no deficit");
-        for (uint256 i; i < 4 && vault.deficit() > 0; ++i) _gain();
+        for (uint256 i; i < 4 && vault.deficit() > 0; ++i) _refill();
         uint256 perAfterGain = backed.bondPerToken();
         assertGt(perAfterGain, perAfterLoss, "bond did not refill from excess");
         uint256 supply = backed.totalSupply();
@@ -444,7 +460,7 @@ contract BackedCuratorTest is BackedBase {
         assertApproxEqAbs(backed.pendingCarryShares(B1), b1Pending, 3, "operator took backer carry");
         // the operator's payout is its cut of the carry's value, nothing else
         uint256 cutValue = opPending * vault.nav() / vault.totalSupply();
-        assertApproxEqRel(a0 + a1, cutValue, 2e15, "operator payout above its cut");
+        assertApproxEqRel(a0 + a1, cutValue, 1e16, "operator payout above its cut"); // 1%: the carry here is small
         assertEq(t1.balanceOf(OP) + t0.balanceOf(OP), a0 + a1 + 2);
     }
 

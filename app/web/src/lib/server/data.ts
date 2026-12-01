@@ -172,6 +172,7 @@ function summarize(
     totals,
     parked: fired && Number(pos[0]) === minUsableTick() && Number(pos[1]) === maxUsableTick() && data.parkedOnChain !== false,
     isVault: Boolean(data.isVault),
+    isV8: Boolean(data.isV8),
   };
 }
 

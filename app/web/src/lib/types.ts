@@ -81,6 +81,8 @@ export interface VaultSummary {
   totals: VaultTotals;
   parked: boolean;
   isVault: boolean;
+  /** made on the v8 factory: carry is paid only above max(par, the vault's own lazy twin) */
+  isV8?: boolean;
 }
 
 export interface PoolState {

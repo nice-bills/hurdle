@@ -88,6 +88,8 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     uint256 private constant DEAD_SHARES = 1000;
     uint256 private constant Q96 = 1 << 96;
     uint256 private constant Q128 = 1 << 128;
+    /// Reference liquidity the lazy twin is measured on (a ratio, so any large round number).
+    uint128 private constant REF_LIQ = 1e27;
     // Transient slots (EIP-1153) for native deposits: reentrancy lock and the in-flight msg.value.
     uint256 private constant LOCK_SLOT = 0x9765082f402c5bfede465dd752e9564092f9adbd2899505d381566947c07aa6b; // keccak256("hurdle.vault.lock")
     uint256 private constant PENDING_SLOT = 0xba3d4ef2678cacaa768a2f0cd495bdeadefd16125df00ba350699f8a6ce49c18; // keccak256("hurdle.vault.pending")
@@ -141,6 +143,10 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     uint256 public rebalancesThisEpoch;
     /// ERC20 allowances (declared last: earlier slots keep their layout).
     mapping(address => mapping(address => uint256)) public allowance;
+    /// The carry hurdle's "lazy twin" range: the narrowest range the vault held since the last re-baseline
+    /// (equal ticks: none yet). See `lazyTwin`.
+    int24 private _twinLo;
+    int24 private _twinHi;
 
     error PriceDeviation();
     error EpochNotOver();
@@ -215,7 +221,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     /// minted to `receiver` (a depositor, covered by the bond unless it is the curator). Valued at TWAP
     /// (spot/reference checked), idle until the curator rebalances. Starts the benchmark from this block.
     function firstDeposit(uint256 amount0, uint256 amount1, address receiver) external payable returns (uint256 shares) {
-        if (msg.sender != curator) revert NotCurator();
+        _onlyCurator();
         _enterEth();
         if (totalSupply != 0) revert NotFirstDeposit();
         uint160 sqrtP = _checkedTwapSqrtPrice();
@@ -228,7 +234,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         balanceOf[receiver] += shares;
         totalSupply += DEAD_SHARES + shares;
         _log(address(0), receiver, shares);
-        (uint256 fg0, uint256 fg1) = oracle.referenceFeeGrowth(poolId);
+        (uint256 fg0, uint256 fg1) = _blockOpenFees();
         _resetStart(sqrtP, fg0, fg1, navAt(sqrtP));
         _newEpoch();
         if (bondValue() * 10_000 < uint256(minBondBps) * value) revert CapacityExceeded();
@@ -300,7 +306,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         _lock();
         try this.settleForWithdraw(msg.sender) {}
         catch {
-            if (_liquidity > 0) _modify(_tickLower, _tickUpper, 0); // still realize fees: removal would hand them all over
+            _realize(); // still realize fees: removal would hand them all over
         }
         // The withdrawer's pro-rata share of the deficit leaves with them (recouped by crystallize when
         // ahead of par, forgiven otherwise), so remaining holders' per-share charge is unchanged.
@@ -331,7 +337,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
 
         start.nav = FullMath.mulDiv(start.nav, supply - burn, supply);
         totalSupply -= burn;
-        if (amount1 > 0) require(token1.transfer(msg.sender, amount1), "T1");
+        if (amount1 > 0) _send1(msg.sender, amount1);
         emit Withdrawn(msg.sender, shares, amount0, amount1);
         // Last: all state is final, so a reentrant call from the recipient sees a consistent vault.
         if (amount0 > 0) _pay0(msg.sender, amount0);
@@ -340,7 +346,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
 
     /// Self-call target for withdraw (so a revert here cannot block exits).
     function settleForWithdraw(address settler) external {
-        if (msg.sender != address(this)) revert OnlySelf();
+        _onlySelf();
         _maybeSettle(settler);
     }
 
@@ -348,18 +354,18 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     /// take if the vault settled now (recoup into bond shares first, then carry), by transferring shares.
     /// Returns the shares moved. So exiting just before a good settle does not dodge carry.
     function crystallize(address owner, uint256 shares) external returns (uint256 paidShares) {
-        if (msg.sender != address(this)) revert OnlySelf();
+        _onlySelf();
         if (owner == curator) return 0; // the curator's own carry and recoup are paid to itself
         uint160 s = _twapSqrtPrice();
         uint256 navNow = navAt(s);
-        uint256 benchNow = _benchNow(s);
+        (uint256 benchNow, uint256 gap) = _benchNow(s);
         if (navNow <= benchNow) return 0;
         uint256 t = totalSupply;
         uint256 excess = FullMath.mulDiv(navNow - benchNow, shares, t);
         uint256 owedDeficit = FullMath.mulDiv(deficit, shares, t - _excluded());
         uint256 recoup = excess < owedDeficit ? excess : owedDeficit;
         deficit -= recoup;
-        uint256 take = recoup + FullMath.mulDiv(excess - recoup, carryBps, 10_000);
+        uint256 take = recoup + _carry(excess - recoup, FullMath.mulDiv(gap, shares, t));
         if (take == 0) return 0;
         paidShares = FullMath.mulDivRoundingUp(take, t, navNow);
         uint256 toBond = FullMath.mulDiv(paidShares, recoup, take);
@@ -371,7 +377,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
 
     /// Self-call target for the fire-time park, so a failed park cannot revert the settlement.
     function park() external {
-        if (msg.sender != address(this)) revert OnlySelf();
+        _onlySelf();
         (int24 lo, int24 hi) = _fullRange();
         _redeploy(lo, hi);
     }
@@ -429,7 +435,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     // ---------------------------------------------------------------------
 
     function postBond(uint256 amount1) external {
-        if (msg.sender != curator) revert NotCurator();
+        _onlyCurator();
         if (fired) revert CuratorFired();
         _lock();
         require(token1.transferFrom(msg.sender, address(this), amount1), "T1");
@@ -510,7 +516,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
 
     /// Bond value below `minBondBps` of NAV.
     function _belowFloor() private view returns (bool) {
-        return bondValue() * 10_000 < uint256(minBondBps) * navAt(_twapSqrtPrice());
+        return bondValue() * 10_000 < uint256(minBondBps) * _navTwap();
     }
 
     // ---------------------------------------------------------------------
@@ -528,7 +534,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     /// back what is left of its bond (tokens, and bond shares as free shares). The parked vault holds the
     /// passive position par describes, so the guarantee no longer needs collateral.
     function reclaimBond() external {
-        if (msg.sender != curator) revert NotCurator();
+        _onlyCurator();
         if (!fired) revert NotFired();
         _lock();
         _maybeSettle(msg.sender);
@@ -540,7 +546,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         bondShares = 0;
         deficit = 0;
         balanceOf[curator] += sh;
-        if (tokens > 0) require(token1.transfer(curator, tokens), "T1");
+        if (tokens > 0) _send1(curator, tokens);
         emit BondReclaimed(tokens, sh);
         _unlock();
     }
@@ -550,7 +556,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     /// withdraw or any deposit cannot front-run the keeper and keep the whole carry for the curator.
     function _maybeSettle(address settler) private {
         if (block.timestamp >= epochStart + epochSeconds) _settle(true, settler);
-        else if (_liquidity > 0) _modify(_tickLower, _tickUpper, 0);
+        else _realize();
     }
 
     /// `epochEnd`: a scheduled settlement (new epoch, rebalance count reset). Otherwise a deposit's
@@ -560,7 +566,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         if (epochEnd) _newEpoch();
         Start memory st = start;
         uint160 s1 = _twapSqrtPrice();
-        (uint256 fg0, uint256 fg1) = oracle.referenceFeeGrowth(poolId);
+        (uint256 fg0, uint256 fg1) = _blockOpenFees();
 
         if (totalSupply == 0 || st.timestamp == block.timestamp) {
             if (totalSupply == 0) _resetStart(s1, fg0, fg1, 0);
@@ -568,22 +574,16 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         }
 
         // Realize fees into idle balances so NAV = idle + principal at TWAP.
-        if (_liquidity > 0) _modify(_tickLower, _tickUpper, 0);
+        _realize();
 
         uint256 navNow = navAt(s1);
-        uint256 bench;
-        unchecked {
-            // Fee growth accumulators wrap by design.
-            bench = benchmark(
-                st.nav, st.sqrtPriceX96, s1, fg0 - st.feeGrowth0X128, fg1 - st.feeGrowth1X128, block.timestamp - st.timestamp
-            );
-        }
+        (uint256 bench, uint256 gap) = _benchAt(s1, fg0, fg1);
 
         uint256 take;
         uint256 paid;
         uint256 navAfter = navNow;
         if (navNow >= bench) {
-            if (!fired) take = _reward(navNow, navNow - bench, settler);
+            if (!fired) take = _reward(navNow, navNow - bench, gap, settler);
         } else {
             uint256 tokens;
             (paid, tokens) = _payShortfall(navNow, bench - navNow);
@@ -606,7 +606,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
 
     /// Excess first refills the bond up to `deficit` (as locked shares), then pays carry (free shares). The recoup
     /// is grossed up so depositors' dilution equals the deficit it clears (they alone were paid).
-    function _reward(uint256 navNow, uint256 excess, address settler) private returns (uint256 take) {
+    function _reward(uint256 navNow, uint256 excess, uint256 gap, address settler) private returns (uint256 take) {
         uint256 recoup;
         uint256 d = deficit;
         if (d > 0) {
@@ -618,7 +618,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
             recoup = excess < gross ? excess : gross;
             deficit = recoup == gross ? 0 : d - FullMath.mulDiv(recoup, dep, t);
         }
-        uint256 carry = FullMath.mulDiv(excess - recoup, carryBps, 10_000);
+        uint256 carry = _carry(excess - recoup, gap);
         take = recoup + carry;
         if (take == 0 || take >= navNow) return take;
         uint256 newShares = FullMath.mulDiv(take, totalSupply, navNow - take);
@@ -680,6 +680,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
 
     function _resetStart(uint160 s1, uint256 fg0, uint256 fg1, uint256 navValue) private {
         start = Start(uint64(block.timestamp), s1, fg0, fg1, navValue);
+        (_twinLo, _twinHi) = (_tickLower, _tickUpper);
     }
 
     function _newEpoch() private {
@@ -712,22 +713,57 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     /// Bond in token1: posted tokens plus the value of locked bond shares.
     function bondValue() public view returns (uint256) {
         if (bondShares == 0) return bond;
-        return bond + FullMath.mulDiv(bondShares, navAt(_twapSqrtPrice()), totalSupply);
+        return bond + FullMath.mulDiv(bondShares, _navTwap(), totalSupply);
     }
 
     /// Uses block-open fee growth, so same-block wash swaps cannot lift par (e.g. to dodge carry on exit).
-    function _benchNow(uint160 s1) private view returns (uint256) {
-        (uint256 fg0, uint256 fg1) = oracle.referenceFeeGrowth(poolId);
+    function _benchNow(uint160 s1) private view returns (uint256, uint256) {
+        (uint256 fg0, uint256 fg1) = _blockOpenFees();
+        return _benchAt(s1, fg0, fg1);
+    }
+
+    /// Par, and how far the carry hurdle (the lazy twin) sits above it.
+    function _benchAt(uint160 s1, uint256 fg0, uint256 fg1) private view returns (uint256 bench, uint256 gap) {
+        Start memory st = start;
+        uint256 d0;
+        uint256 d1;
         unchecked {
-            return benchmark(
-                start.nav,
-                start.sqrtPriceX96,
-                s1,
-                fg0 - start.feeGrowth0X128,
-                fg1 - start.feeGrowth1X128,
-                block.timestamp - start.timestamp
-            );
+            // Fee growth accumulators wrap by design.
+            (d0, d1) = (fg0 - st.feeGrowth0X128, fg1 - st.feeGrowth1X128);
         }
+        bench = benchmark(st.nav, st.sqrtPriceX96, s1, d0, d1, block.timestamp - st.timestamp);
+        uint256 twin = lazyTwin(st.nav, st.sqrtPriceX96, s1, d0, d1);
+        gap = twin > bench ? twin - bench : 0;
+    }
+
+    /// Carry on what is left of the excess over par after the recoup, above the hurdle gap (the part of the
+    /// excess a lazily held copy of the vault's own range would have earned).
+    function _carry(uint256 rest, uint256 gap) private view returns (uint256) {
+        return rest > gap ? FullMath.mulDiv(rest - gap, carryBps, 10_000) : 0;
+    }
+
+    /// Concentration-neutral carry hurdle. The "lazy twin" puts `nav0` into the narrowest range the vault held
+    /// this epoch at s0 and never touches it: its tokens at the end price s1, plus the fee growth per unit of
+    /// liquidity over the epoch (`dfg`, pool-wide, so it is credited as if always in range, an upper bound of
+    /// what any static range can earn). A range held static can never beat it, so carry needs active management.
+    /// Measured on a reference liquidity so it is closed form: nav0 * (V(s1) + fees) / V(s0).
+    function lazyTwin(uint256 nav0, uint160 s0, uint160 s1, uint256 dfg0X128, uint256 dfg1X128)
+        public
+        view
+        returns (uint256)
+    {
+        uint160 sa = TickMath.getSqrtPriceAtTick(_twinLo);
+        uint160 sb = TickMath.getSqrtPriceAtTick(_twinHi);
+        uint256 v0 = _refValue(s0, sa, sb);
+        if (v0 == 0) return 0; // no range yet (equal ticks) or nothing to value
+        uint256 fees = _value(FullMath.mulDiv(REF_LIQ, dfg0X128, Q128), FullMath.mulDiv(REF_LIQ, dfg1X128, Q128), s1);
+        return FullMath.mulDiv(nav0, _refValue(s1, sa, sb) + fees, v0);
+    }
+
+    /// Value in token1 of REF_LIQ liquidity of [sa, sb] at price s.
+    function _refValue(uint160 s, uint160 sa, uint160 sb) private pure returns (uint256) {
+        (uint256 a0, uint256 a1) = LiquidityAmounts.getAmountsForLiquidity(s, sa, sb, REF_LIQ);
+        return _value(a0, a1, s);
     }
 
     /// Vault NAV in token1 at sqrt price `s` (excludes bond and unrealized fees).
@@ -768,7 +804,7 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
     }
 
     function nav() external view returns (uint256) {
-        return navAt(_twapSqrtPrice());
+        return _navTwap();
     }
 
     function position() external view returns (int24, int24, uint128) {
@@ -809,6 +845,31 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
         assembly ("memory-safe") {
             tstore(PENDING_SLOT, callvalue())
         }
+    }
+
+    function _blockOpenFees() private view returns (uint256, uint256) {
+        return oracle.referenceFeeGrowth(poolId);
+    }
+
+    /// Collects accrued fees into idle balances (a zero-liquidity modify).
+    function _realize() private {
+        if (_liquidity > 0) _modify(_tickLower, _tickUpper, 0);
+    }
+
+    function _navTwap() private view returns (uint256) {
+        return navAt(_twapSqrtPrice());
+    }
+
+    function _onlySelf() private view {
+        if (msg.sender != address(this)) revert OnlySelf();
+    }
+
+    function _onlyCurator() private view {
+        if (msg.sender != curator) revert NotCurator();
+    }
+
+    function _send1(address to, uint256 amount) private {
+        require(token1.transfer(to, amount), "T1");
     }
 
     /// One transient reentrancy guard for every state-changing external entry point (ERC20 and native vaults).
@@ -927,6 +988,8 @@ contract HurdleVault is IHurdleVault, IUnlockCallback {
             manager.unlock(abi.encode(uint8(2), abi.encode(tickLower, tickUpper, twap))), (uint128)
         );
         (_tickLower, _tickUpper, _liquidity) = (tickLower, tickUpper, liq);
+        // Narrowing mid-epoch is leverage, not skill: the lazy twin follows it back to the epoch start.
+        if (_twinHi == _twinLo || tickUpper - tickLower < _twinHi - _twinLo) (_twinLo, _twinHi) = (tickLower, tickUpper);
         emit Rebalanced(tickLower, tickUpper, liq);
     }
 

@@ -138,7 +138,11 @@ function Loaded({ d }: { d: VaultDetail }) {
           {tab === "terms" && (
             <div className="fade-in mt-5 rows">
               <KV k="Curator" v={<Address value={v.curator} />} />
-              <KV k="Carry above par" v={`${v.carryBps / 100}%`} />
+              {v.isV8 ? (
+                <KV k="Carry" v={`${v.carryBps / 100}% of return above its own static range`} />
+              ) : (
+                <KV k="Carry above par" v={`${v.carryBps / 100}%`} />
+              )}
               <KV k={<>Bond floor<Term t="floor" /></>} v={`${v.minBondBps / 100}% (fired below ${v.minBondBps / 200}%)`} />
               <KV k="Bond value" v={fm(v.bondValue)} />
               <KV k="Capacity" v={v.bondValue && v.minBondBps ? fm((BigInt(v.bondValue) * 10_000n) / BigInt(v.minBondBps)) : "–"} />
