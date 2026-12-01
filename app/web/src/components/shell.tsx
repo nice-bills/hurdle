@@ -176,17 +176,11 @@ export function TxPill() {
 export function Footer() {
   return (
     <footer className="mt-20 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-0">
-      <div className="mx-auto flex max-w-[1240px] flex-col gap-4 px-4 py-8 text-[13px] text-ink-2 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <div className="flex items-center gap-2">
-          <HurdleMark size={16} />
-          <span>Testnet, not audited.</span>
-        </div>
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
-          <a className="hover:text-ink" href={addrUrl(D.hook)} target="_blank" rel="noreferrer">Hook on Uniscan</a>
-          <a className="hover:text-ink" href="https://github.com/nice-bills/hurdle" target="_blank" rel="noreferrer">Source</a>
-          <Link className="hover:text-ink" href="/integrate">Docs</Link>
-        </div>
-      </div>
+      <p className="mx-auto flex max-w-[1240px] items-center justify-center gap-x-3 px-4 py-8 text-[12px] text-ink-3 sm:px-6">
+        <span>Testnet</span>
+        <a className="hover:text-ink" href={addrUrl(D.hook)} target="_blank" rel="noreferrer">Hook</a>
+        <a className="hover:text-ink" href="https://github.com/nice-bills/hurdle" target="_blank" rel="noreferrer">Source</a>
+      </p>
     </footer>
   );
 }

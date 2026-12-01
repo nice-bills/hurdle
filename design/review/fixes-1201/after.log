@@ -1,0 +1,33 @@
+ok   home 1280 light
+ok   home 1280 dark
+ok   home 390 light
+ok   home 390 dark
+ok   vaults 1280 light
+ok   vaults 1280 dark
+ok   vaults 390 light
+ok   vaults 390 dark
+ok   patient 1280 light
+ok   patient 1280 dark
+ok   patient 390 light
+ok   patient 390 dark
+ok   create 1280 light
+FAIL create 1280 dark
+   http 502 http://localhost:3457/api/overview
+   console: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+ok   create 390 light
+ok   create 390 dark
+ok   swap 1280 light
+ok   swap 1280 dark
+ok   swap 390 light
+ok   swap 390 dark
+ok   replay 1280 light
+ok   replay 1280 dark
+ok   replay 390 light
+FAIL replay 390 dark
+   http 502 http://localhost:3457/api/overview
+   console: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+ok   integrate 1280 light
+ok   integrate 1280 dark
+ok   integrate 390 light
+ok   integrate 390 dark
+2 failing views

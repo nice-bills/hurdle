@@ -1,0 +1,53 @@
+ok   home 1280 light
+ok   home 1280 dark
+FAIL home 390 light
+   http 502 http://localhost:3457/api/overview
+   console: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+ok   home 390 dark
+ok   vaults 1280 light
+FAIL vaults 1280 dark
+   http 502 http://localhost:3457/api/overview
+   console: Failed to load resource: the server responded with a status of 502 (Bad Gateway)
+ok   vaults 390 light
+ok   vaults 390 dark
+ok   patient 1280 light
+ok   patient 1280 dark
+ok   patient 390 light
+ok   patient 390 dark
+ok   chaser 1280 light
+ok   chaser 1280 dark
+ok   chaser 390 light
+ok   chaser 390 dark
+ok   reckless 1280 light
+ok   reckless 1280 dark
+ok   reckless 390 light
+ok   reckless 390 dark
+FAIL reckless-v4 1280 light
+   http 404 http://localhost:3457/api/vaults/0x711fAb3A68aEAFbFE6Df493e676070D550ac5EEC
+   console: Failed to load resource: the server responded with a status of 404 (Not Found)
+FAIL reckless-v4 1280 dark
+   http 404 http://localhost:3457/api/vaults/0x711fAb3A68aEAFbFE6Df493e676070D550ac5EEC
+   console: Failed to load resource: the server responded with a status of 404 (Not Found)
+FAIL reckless-v4 390 light
+   http 404 http://localhost:3457/api/vaults/0x711fAb3A68aEAFbFE6Df493e676070D550ac5EEC
+   console: Failed to load resource: the server responded with a status of 404 (Not Found)
+FAIL reckless-v4 390 dark
+   http 404 http://localhost:3457/api/vaults/0x711fAb3A68aEAFbFE6Df493e676070D550ac5EEC
+   console: Failed to load resource: the server responded with a status of 404 (Not Found)
+ok   create 1280 light
+ok   create 1280 dark
+ok   create 390 light
+ok   create 390 dark
+ok   swap 1280 light
+ok   swap 1280 dark
+ok   swap 390 light
+ok   swap 390 dark
+ok   replay 1280 light
+ok   replay 1280 dark
+ok   replay 390 light
+ok   replay 390 dark
+ok   integrate 1280 light
+ok   integrate 1280 dark
+ok   integrate 390 light
+ok   integrate 390 dark
+6 failing views
