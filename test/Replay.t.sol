@@ -24,9 +24,10 @@ import {HookMiner} from "./utils/HookMiner.sol";
 /// with two curators: Patient (static ±10%) and Chaser (±2%, re-anchored whenever price leaves it).
 /// Every swap is swap-to-price at the row's sqrtPriceX96, so fee growth per unit L depends only on
 /// the price path. Settles hourly and writes one CSV row per settlement for demo/build_json.py.
+/// The harness (setup, per-swap replay step, settlement tracking) is shared with test/ParMatchesOffchain.t.sol.
 /// Run: REPLAY_CSV=data/weeks/2026-10-31.csv REPLAY_OUT=demo/out/range-week.csv \
 ///      forge test --match-contract ReplayTest -vv
-contract ReplayTest is Test, Deployers {
+abstract contract ReplayHarness is Test, Deployers {
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
 
@@ -62,62 +63,6 @@ contract ReplayTest is Test, Deployers {
     uint256 settlements;
     uint256 minDepositorVsPar; // lowest depositor_value / par seen at any settlement, 1e18 scale
     uint256 t0_;
-
-    function test_replay() public {
-        string memory csv = vm.envOr("REPLAY_CSV", string(""));
-        if (bytes(csv).length == 0) vm.skip(true); // opt-in: shows as skipped, not as a silent pass
-        string memory out = vm.envOr("REPLAY_OUT", string("demo/out/replay.csv"));
-
-        vm.readLine(csv); // header
-        (uint256 t0, uint160 s0) = _row(vm.readLine(csv));
-        _setUp(t0, s0);
-        t0_ = t0;
-        minDepositorVsPar = type(uint256).max;
-        topUp = vm.envOr("REPLAY_TOPUP", true);
-
-        vm.writeFile(out, "t,sqrtPriceX96,twapSqrtPriceX96,par,p_nav,p_dep,p_bond,p_carry,p_paid,p_fired,c_nav,c_dep,c_bond,c_carry,c_paid,c_fired\n");
-        _writeRow(out, t0);
-
-        uint256 nextSettle = t0 + EPOCH;
-        uint256 rows;
-        while (true) {
-            string memory line = vm.readLine(csv);
-            if (bytes(line).length == 0) break;
-            (uint256 t, uint160 s) = _row(line);
-            if (t > block.timestamp) vm.warp(t);
-            if (t >= nextSettle) {
-                _settleBoth();
-                _writeRow(out, t);
-                nextSettle = t + EPOCH;
-            }
-            _swapTo(s);
-            _maybeChase();
-            ++rows;
-        }
-        emit log_named_uint("rows replayed", rows);
-        emit log_named_uint("patient depositor 1e18", _depositorRatio(patient, tp));
-        emit log_named_uint("chaser depositor 1e18", _depositorRatio(chaser, tc));
-        emit log_named_uint("par 1e18", tp.par);
-        emit log_named_uint("settlements", settlements);
-        emit log_named_uint("chaser rebalances refused: BondBelowFloor", chaseBelowFloor);
-        emit log_named_uint("chaser rebalances refused: other (PriceDeviation etc.)", chaseOtherRevert);
-        emit log_named_uint("chaser bond top-ups", chaseTopUps);
-        emit log_named_uint("chaser top-up token1 (bps of start NAV)", chaseTopUpAmount * 10_000 / tc.initialCapital);
-        emit log_named_uint("patient fired", patient.fired() ? 1 : 0);
-        emit log_named_uint("chaser fired", chaser.fired() ? 1 : 0);
-        emit log_named_uint("patient day fired (x100)", tp.firedDay);
-        emit log_named_uint("chaser day fired (x100)", tc.firedDay);
-        emit log_named_uint("chaser par 1e18", tc.par);
-        emit log_named_uint("min depositor/par 1e18 over all settlements", minDepositorVsPar);
-
-        // A settle() revert would have aborted the replay above; make sure settlements really ran.
-        assertGt(settlements, 0, "no settlement happened");
-        // Final depositor value covers par (benchmark) within 1 bp, for each vault.
-        assertGe(_depositorRatio(patient, tp) * 10_000, tp.par * 9_999, "patient depositor below par");
-        assertGe(_depositorRatio(chaser, tc) * 10_000, tc.par * 9_999, "chaser depositor below par");
-        // ...and at every settlement along the way.
-        assertGe(minDepositorVsPar, 0.9999e18, "depositor fell below par at a settlement");
-    }
 
     // ---------------------------------------------------------------------
 
@@ -324,5 +269,64 @@ contract ReplayTest is Test, Deployers {
     function _floor(int24 t) internal pure returns (int24 c) {
         c = (t / SPACING) * SPACING;
         if (t < 0 && t % SPACING != 0) c -= SPACING;
+    }
+}
+
+/// The replay itself: opt-in via REPLAY_CSV (see the header), writes demo/out/*.csv.
+contract ReplayTest is ReplayHarness {
+    function test_replay() public {
+        string memory csv = vm.envOr("REPLAY_CSV", string(""));
+        if (bytes(csv).length == 0) vm.skip(true); // opt-in: shows as skipped, not as a silent pass
+        string memory out = vm.envOr("REPLAY_OUT", string("demo/out/replay.csv"));
+
+        vm.readLine(csv); // header
+        (uint256 t0, uint160 s0) = _row(vm.readLine(csv));
+        _setUp(t0, s0);
+        t0_ = t0;
+        minDepositorVsPar = type(uint256).max;
+        topUp = vm.envOr("REPLAY_TOPUP", true);
+
+        vm.writeFile(out, "t,sqrtPriceX96,twapSqrtPriceX96,par,p_nav,p_dep,p_bond,p_carry,p_paid,p_fired,c_nav,c_dep,c_bond,c_carry,c_paid,c_fired\n");
+        _writeRow(out, t0);
+
+        uint256 nextSettle = t0 + EPOCH;
+        uint256 rows;
+        while (true) {
+            string memory line = vm.readLine(csv);
+            if (bytes(line).length == 0) break;
+            (uint256 t, uint160 s) = _row(line);
+            if (t > block.timestamp) vm.warp(t);
+            if (t >= nextSettle) {
+                _settleBoth();
+                _writeRow(out, t);
+                nextSettle = t + EPOCH;
+            }
+            _swapTo(s);
+            _maybeChase();
+            ++rows;
+        }
+        emit log_named_uint("rows replayed", rows);
+        emit log_named_uint("patient depositor 1e18", _depositorRatio(patient, tp));
+        emit log_named_uint("chaser depositor 1e18", _depositorRatio(chaser, tc));
+        emit log_named_uint("par 1e18", tp.par);
+        emit log_named_uint("settlements", settlements);
+        emit log_named_uint("chaser rebalances refused: BondBelowFloor", chaseBelowFloor);
+        emit log_named_uint("chaser rebalances refused: other (PriceDeviation etc.)", chaseOtherRevert);
+        emit log_named_uint("chaser bond top-ups", chaseTopUps);
+        emit log_named_uint("chaser top-up token1 (bps of start NAV)", chaseTopUpAmount * 10_000 / tc.initialCapital);
+        emit log_named_uint("patient fired", patient.fired() ? 1 : 0);
+        emit log_named_uint("chaser fired", chaser.fired() ? 1 : 0);
+        emit log_named_uint("patient day fired (x100)", tp.firedDay);
+        emit log_named_uint("chaser day fired (x100)", tc.firedDay);
+        emit log_named_uint("chaser par 1e18", tc.par);
+        emit log_named_uint("min depositor/par 1e18 over all settlements", minDepositorVsPar);
+
+        // A settle() revert would have aborted the replay above; make sure settlements really ran.
+        assertGt(settlements, 0, "no settlement happened");
+        // Final depositor value covers par (benchmark) within 1 bp, for each vault.
+        assertGe(_depositorRatio(patient, tp) * 10_000, tp.par * 9_999, "patient depositor below par");
+        assertGe(_depositorRatio(chaser, tc) * 10_000, tc.par * 9_999, "chaser depositor below par");
+        // ...and at every settlement along the way.
+        assertGe(minDepositorVsPar, 0.9999e18, "depositor fell below par at a settlement");
     }
 }
