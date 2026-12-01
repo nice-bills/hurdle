@@ -7,13 +7,14 @@ import { txUrl } from "@/lib/chain";
 import { ago, fmtDuration, fmtEth, fmtToken, fmtSignedBp, fmtSignedPct, fmtUsd, short, utc } from "@/lib/format";
 import { UnitToggle, fmtBond, markPrice, money, moneyAlt, unitName, useUnit, type Unit } from "@/lib/unit";
 import { KeeperRuns } from "@/components/keeper-runs";
-import { usdPerEthFromSqrt } from "@/lib/math";
+import { usdPerEthFromSqrt, usdPerEthFromTick } from "@/lib/math";
 import type { VaultDetail, VaultEvent } from "@/lib/types";
 import { ActionPanel } from "@/components/actions";
 import { Legend, ParChart } from "@/components/par-chart";
 import { RangeBar } from "@/components/range-bar";
-import { Address, BondMeter, Chip, Note, Num, Panel, Segmented, SignedValue, Skeleton, SourceBadge, StatusPill, useNow } from "@/components/ui";
+import { Address, BondMeter, Chip, Disclosure, Note, Num, Panel, Segmented, SignedValue, Skeleton, SourceBadge, StatusPill, useNow } from "@/components/ui";
 import { epochInfo, vaultName } from "@/components/vault-list";
+import { useNameOverrides } from "@/lib/vault-names";
 import { IconAlert, IconBack, IconExternal } from "@/components/icons";
 import { Countdown, Flow } from "@/components/motion";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
@@ -40,6 +41,7 @@ export function VaultView({ address }: { address: string }) {
 
 function Loaded({ d }: { d: VaultDetail }) {
   const v = d.vault;
+  useNameOverrides();
   const now = useNow(1000);
   const e = epochInfo(v, now);
   const { unit } = useUnit();
@@ -66,32 +68,27 @@ function Loaded({ d }: { d: VaultDetail }) {
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-2">
             <Address value={v.address} />
-            <span className="inline-flex items-center gap-1">curator <Address value={v.curator} /></span>
             {v.note && <span>{v.note}</span>}
-            {v.isVault && <span className="text-good">factory-registered (isVault)</span>}
           </div>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <SourceBadge source={d.source} head={d.head} />
-          <UnitToggle />
-        </div>
+        <UnitToggle />
       </header>
 
       {v.status === "FIRED" && (
-        <div className="mt-5"><Note tone="bad"><b className="font-semibold">Fired {v.firedAt ? utc(v.firedAt) : ""}.</b> A miss left the bond below half the floor. The vault {v.parked ? "is parked passive full range: it now simply tracks par." : "is being parked full range; anyone can finish it from the Settle tab."}</Note></div>
+        <div className="mt-5"><Note tone="bad"><b className="font-semibold">Fired {v.firedAt ? utc(v.firedAt) : ""}.</b> {v.parked ? "The vault is parked passive and tracks par." : "Parking is not finished: anyone can finish it on the Settle tab."}</Note></div>
       )}
       {v.status === "FROZEN" && (
-        <div className="mt-5"><Note tone="warn"><b className="font-semibold">Frozen.</b> The bond is {((v.bondBps ?? 0) / 100).toFixed(2)}% of NAV, under the {v.minBondBps / 100}% floor. Deposits and curator rebalances wait until the curator posts bond. Depositors stay covered.</Note></div>
+        <div className="mt-5"><Note tone="warn"><b className="font-semibold">Frozen.</b> Deposits pause until the curator tops up the bond. Depositors stay covered.</Note></div>
       )}
 
       {/* scoreboard */}
       <dl className="stagger mt-6 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <Cell k={`NAV (${unitName(unit, bondIsWeth)})`} v={fm(v.nav)} sub={v.nav ? `${moneyAlt(v.nav, price, unit, bondIsWeth)} · ETH $${price.toFixed(0)} TWAP` : ""} />
+        <Cell k={`NAV (${unitName(unit, bondIsWeth)})`} v={fm(v.nav)} sub={v.nav ? moneyAlt(v.nav, price, unit, bondIsWeth) : ""} />
         <Cell
           k={`Depositors vs par (${unitName(unit)})`}
           v={depVsPar != null ? <SignedValue v={depVsPar}><Flow value={fmtSignedPct(depVsPar, 3)} /></SignedValue> : "–"}
-          sub={stratVsPar != null ? `strategy ${fmtSignedPct(stratVsPar, 3)} · points of starting capital · ${v.totals.settlements} epochs` : "starts at the first settlement"}
+          sub={stratVsPar != null ? `${v.totals.settlements} epochs` : "after the first settle"}
         />
         <Cell
           k="Bond / NAV"
@@ -109,12 +106,6 @@ function Loaded({ d }: { d: VaultDetail }) {
       <div className="mt-2.5 grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-6">
         <aside className="lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
           <ActionPanel vault={v} pool={d.pool} />
-          <p className="mt-3 px-1 text-[12px] leading-relaxed text-ink-2">
-            {unit === "usd"
-              ? `Values are in USD: mUSDC counts $1, mWETH is priced at the hook's TWAP (the price the contract marks NAV at). Charts value each settlement at its own price. Switch to ${unitName("eth", bondIsWeth)} to see the contract's own unit.`
-              : `Values are in ${unitName("eth", bondIsWeth)} (the pool's token1), the contract's own unit.${bondIsWeth ? " When ETH falls, par in mWETH rises: switch to USD for the depositor's real outcome." : ""}`}
-            {" "}Testnet mock tokens only.
-          </p>
         </aside>
 
         <Panel
@@ -132,6 +123,12 @@ function Loaded({ d }: { d: VaultDetail }) {
               <p>
         {unit === "usd" ? "USD: each settlement is valued at its own pool price (mUSDC = $1), so a falling ETH is a loss for par and depositors alike." : `${bondIsWeth ? "mWETH" : "mUSDC"}: the contract's unit (token1)${bondIsWeth ? "; par here rises when ETH falls" : ""}.`} Derived from Settled events: each epoch&apos;s NAV ÷ par is exact; levels exclude par&apos;s fee credit (a fraction of a bp per epoch), equally for every line.
               </p>
+              <p>
+                {unit === "usd"
+                  ? "Values in USD: mUSDC counts $1, mWETH is priced at the hook's TWAP (the price the contract marks NAV at)."
+                  : `Values in ${unitName("eth", bondIsWeth)}, the contract's own unit.`}{" "}
+                Strategy vs par: {stratVsPar != null ? fmtSignedPct(stratVsPar, 3) : "–"} (points of starting capital).
+              </p>
               <p>Live flow is synthetic: on this testnet pool the only trades are the keeper&apos;s scripted round trips, so fees and carry here are small and illustrative, not market demand.</p>
             </div>
           </details>
@@ -146,11 +143,16 @@ function Loaded({ d }: { d: VaultDetail }) {
               </div>
               <BondMeter bondBps={v.bondBps} minBondBps={v.minBondBps} />
               <div className="rows mt-4">
-                <KV k={`Posted tokens (${bondIsWeth ? "mWETH" : "mUSDC"})`} v={fm(v.bond)} />
-                <KV k="Bond value (incl. locked shares)" v={fm(v.bondValue)} />
-                <KV k="Deficit (paid, not refilled)" v={fm(v.deficit)} />
-                <KV k="Capacity (bond ÷ floor)" v={v.bondValue && v.minBondBps ? fm((BigInt(v.bondValue) * 10_000n) / BigInt(v.minBondBps)) : "–"} />
+                <KV k="Bond value" v={fm(v.bondValue)} />
+                <KV k="Capacity" v={v.bondValue && v.minBondBps ? fm((BigInt(v.bondValue) * 10_000n) / BigInt(v.minBondBps)) : "–"} />
+                {BigInt(v.deficit || "0") > 0n && <KV k="Paid out, not refilled" v={fm(v.deficit)} />}
               </div>
+              <Disclosure className="mt-2">
+                <div className="rows">
+                  <KV k={`Posted tokens (${bondIsWeth ? "mWETH" : "mUSDC"})`} v={fm(v.bond)} />
+                  <KV k="Deficit" v={fm(v.deficit)} />
+                </div>
+              </Disclosure>
             </Panel>
             <Panel title="Settle history" aside={<span className="num text-[12.5px] text-ink-2">{v.totals.beats} beat · {v.totals.misses} missed</span>}>
               <SettleHistory events={d.events} unit={unit} price={price} wethIs0={d.pool.wethIs0} />
@@ -160,6 +162,7 @@ function Loaded({ d }: { d: VaultDetail }) {
           <div className="grid gap-2.5 md:grid-cols-2">
             <Panel title="Terms">
               <div className="rows">
+                <KV k="Curator" v={<Address value={v.curator} />} />
                 <KV k="Carry above par" v={`${v.carryBps / 100}%`} />
                 <KV k="Bond floor / fire line" v={`${v.minBondBps / 100}% / ${v.minBondBps / 200}%`} />
                 <KV k="Max tick deviation" v={`${v.maxTickDeviation} ticks`} />
@@ -168,7 +171,7 @@ function Loaded({ d }: { d: VaultDetail }) {
                 <KV k="Shortfall paid · carry" v={unit === "usd" ? `${fmtUsd(v.totals.shortfallPaidUsd)} · ${fmtUsd(v.totals.carryUsd)}` : `${fmtBond(v.totals.shortfallPaid, bondIsWeth)} · ${fmtBond(v.totals.carry, bondIsWeth)} ${bondIsWeth ? "mWETH" : "mUSDC"}`} />
               </div>
             </Panel>
-            <Panel title="Position" aside={<span className="num text-[12.5px] text-ink-2">spot tick {d.pool.tick} · TWAP {d.pool.twapTick ?? "n/a"}</span>}>
+            <Panel title="Position">
               <RangeBar lo={v.lo} hi={v.hi} tick={d.pool.tick} twapTick={d.pool.twapTick} liquidity={v.liquidity} wethIs0={d.pool.wethIs0} />
             </Panel>
           </div>
@@ -178,10 +181,13 @@ function Loaded({ d }: { d: VaultDetail }) {
           </Panel>
 
           {d.keeper.length > 0 && (
-            <Panel title="Keeper runs">
-              <KeeperRuns runs={d.keeper} />
+            <Panel>
+              <Disclosure label="Keeper runs">
+                <KeeperRuns runs={d.keeper} />
+              </Disclosure>
             </Panel>
           )}
+          <div className="px-1"><SourceBadge source={d.source} head={d.head} /></div>
         </div>
       </div>
     </div>
@@ -327,7 +333,10 @@ function describe(e: VaultEvent, unit: Unit, price: number, wethIs0: boolean): R
     case "Fired": return <>bond {m(a.bond)} left at NAV {m(a.nav)}: parked passive</>;
     case "Deposited": return <>{short(String(a.owner))} · {sh(a.shares)} shares for {pair(a.amount0, a.amount1)}</>;
     case "Withdrawn": return <>{short(String(a.owner))} · {sh(a.shares)} shares → {pair(a.amount0, a.amount1)}</>;
-    case "Rebalanced": return <>ticks {String(a.tickLower)} → {String(a.tickUpper)}</>;
+    case "Rebalanced": {
+      const p1 = usdPerEthFromTick(Number(a.tickLower), wethIs0), p2 = usdPerEthFromTick(Number(a.tickUpper), wethIs0);
+      return <>range ${Math.min(p1, p2).toFixed(0)} – ${Math.max(p1, p2).toFixed(0)}</>;
+    }
     case "BondPosted": return <>+{m(a.amount)} · bond {m(a.bond)}</>;
     case "SettlerPaid": return <>{short(String(a.settler))} earned {sh(a.shares)} shares</>;
     case "BondReclaimed": return <>{m(a.bondTokens)} + {sh(a.bondShares)} shares</>;

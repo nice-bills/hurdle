@@ -108,8 +108,7 @@ export function ReplayView() {
       <header className="replay-dim mx-auto max-w-[760px] text-center">
         <h1 className="text-balance text-[clamp(2rem,4.6vw,3rem)] font-medium leading-[1.05] tracking-[-0.04em]">Two real weeks, replayed through the hook</h1>
         <p className="mx-auto mt-3 max-w-[60ch] text-pretty text-[15.5px] leading-relaxed text-ink-2">
-          Every swap of mainnet ETH/USDC (Uniswap v3, 0.05%) run through a local v4 pool with the Hurdle hook and two vaults, settled
-          hourly. 0% is each vault&apos;s starting capital, in USD.
+          Every mainnet ETH/USDC swap, run through the hook and two vaults, settled hourly.
         </p>
         <div className="mt-5 flex flex-col items-center gap-1.5">
           <Segmented tabs label="Scenario" value={id} onChange={select} options={SCENARIOS.map((s) => ({ v: s.id, label: s.label }))} />
@@ -268,7 +267,7 @@ export function ReplayView() {
             <Segmented label="Speed" value={String(speed)} onChange={(x) => setSpeed(+x)} options={[1, 2, 4].map((x) => ({ v: String(x), label: `${x}×` }))} className="[&>button]:h-[30px] [&>button]:px-2.5" />
             <span className="num ml-auto pr-2 text-[12.5px] text-ink-2 sm:ml-0">Day <Flow countUp={false} value={String(Math.min(Math.floor((p!.t - d.points[0].t) / 86400) + 1, 7))} /> · {utc(p!.t)}</span>
           </div>
-          <p className="mt-3 px-1 text-[12px] text-ink-3">Keys: space play/pause, ←/→ step one settlement, Home/End. Source: <code className="font-mono">test/Replay.t.sol</code>; on-chain par matches an offchain computation within 0.001 bp at every settlement.</p>
+          <p className="mt-3 px-1 text-[12px] text-ink-3">Source: <code className="font-mono">test/Replay.t.sol</code>. Keys: space, ←/→.</p>
         </>
       )}
     </div>

@@ -3,13 +3,15 @@ import { ADDR, FACTORIES, D, KNOWN_LABELS, LEGACY, LEGACY_POOL, LEGACY_VAULTS, V
 import { bondToUsd, tickFromUsd, usdPerEthFromSqrt, usdPerEthFromTick } from "@/lib/math";
 import { buildSeries } from "@/lib/series";
 import type { DataSource, KeeperRun, Overview, PoolState, VaultDetail, VaultEvent, VaultSummary } from "@/lib/types";
-import { dbCursorBlock, dbEvents, dbKeeper, dbPoolTicks, dbSnapshots, dbVaults } from "./db";
+import { dbCursorBlock, dbEvents, dbNames, dbKeeper, dbPoolTicks, dbSnapshots, dbVaults } from "./db";
 import { head, logsRange, logsRpc, poolSqrtAtBlock, readPoolRpc, readVaultsRpc } from "./rpc";
 
 type Registry = {
   source: DataSource;
   vaults: { address: string; curator: string; poolId: string; createdBlock: number; label: string | null }[];
   events: VaultEvent[];
+  /** curator-set display names, by lowercase address */
+  names: Record<string, string>;
 };
 
 const memo = new Map<string, { at: number; p: Promise<unknown>; val?: unknown; has?: boolean; refreshing?: boolean }>();
@@ -40,6 +42,11 @@ function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>): Promise<T>
 
 /** Vault list + all vault events: Postgres when the worker has indexed, topped up from RPC if it lags; else RPC scan. */
 async function registry(headBlock: number): Promise<Registry> {
+  const [reg, names] = await Promise.all([registryRaw(headBlock), dbNames()]);
+  return { ...reg, names };
+}
+
+async function registryRaw(headBlock: number): Promise<Omit<Registry, "names">> {
   const rows = await dbVaults();
   if (rows && rows.length) {
     const events = (await dbEvents()) ?? [];
@@ -108,7 +115,7 @@ async function firstDepositSqrt(events: VaultEvent[], ref: PoolRef): Promise<big
 }
 
 function summarize(
-  reg: Registry["vaults"][number],
+  reg: Registry["vaults"][number] & { name?: string | null },
   data: Record<string, unknown>,
   events: VaultEvent[],
   startSqrt: bigint | null,
@@ -129,7 +136,9 @@ function summarize(
   const known = KNOWN_LABELS[reg.address.toLowerCase()];
   return {
     address: reg.address,
-    label: known?.name ?? reg.label ?? null,
+    // built-in vaults keep their names; otherwise the curator's name, then the indexer's label
+    label: known?.name ?? reg.name ?? reg.label ?? null,
+    builtin: Boolean(known),
     note: known?.note ?? null,
     curator: (s("curator") ?? reg.curator).toLowerCase(),
     poolId: s("poolId") ?? reg.poolId,
@@ -187,7 +196,7 @@ export function getOverview(): Promise<Overview> {
     ]);
     const byVault = groupEvents(reg.events);
     const starts = await Promise.all(reg.vaults.map((r) => firstDepositSqrt(byVault.get(r.address) ?? [], poolRefFor(r.address))));
-    const all = ordered(live.map((l, i) => summarize(reg.vaults[i], l.data as Record<string, unknown>, byVault.get(reg.vaults[i].address) ?? [], starts[i])));
+    const all = ordered(live.map((l, i) => summarize({ ...reg.vaults[i], name: reg.names[reg.vaults[i].address] }, l.data as Record<string, unknown>, byVault.get(reg.vaults[i].address) ?? [], starts[i])));
     // current deployment = created at/after the v4 factory start block; v3 vaults are listed separately
     const vaults = all.filter((v) => !LEGACY_VAULTS.includes(v.address) && (v.createdBlock ?? D.factoryStartBlock) >= D.factoryStartBlock);
     const legacyVaults = all.filter((v) => LEGACY_VAULTS.includes(v.address));
@@ -249,7 +258,7 @@ export function getVaultDetail(address: string): Promise<VaultDetail | null> {
       dbKeeper(a, 8),
     ]);
     const startSqrt = await firstDepositSqrt(events, ref);
-    const vault = summarize(entry, live.data as Record<string, unknown>, events, startSqrt);
+    const vault = summarize({ ...entry, name: reg.names[a] }, live.data as Record<string, unknown>, events, startSqrt);
     const { series } = buildSeries(events, startSqrt, ref.wethIs0);
     return {
       source: reg.source,

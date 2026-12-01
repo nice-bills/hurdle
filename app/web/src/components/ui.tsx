@@ -214,3 +214,15 @@ export function Note({ tone = "info", children }: { tone?: "info" | "warn" | "ba
   }[tone];
   return <div className={`rounded-2xl px-3.5 py-3 text-[13.5px] leading-snug ${map}`}>{children}</div>;
 }
+
+/** A collapsed "Details" / "Advanced" row: secondary numbers and internals live here, out of the main view. */
+export function Disclosure({ label = "Details", children, className = "" }: { label?: string; children: ReactNode; className?: string }) {
+  return (
+    <details className={`group ${className}`}>
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full px-1 py-1 text-[13px] font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+        {label} <span aria-hidden className="transition-transform group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="fade-in mt-2 space-y-3">{children}</div>
+    </details>
+  );
+}

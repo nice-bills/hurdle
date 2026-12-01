@@ -17,7 +17,7 @@ const NAV = [
   { href: "/create", label: "Create" },
   { href: "/swap", label: "Swap" },
   { href: "/replay", label: "Replay" },
-  { href: "/integrate", label: "Integrate" },
+  { href: "/integrate", label: "Docs" },
 ];
 
 /** Phone tab bar (the reference's floating pill): the four places a depositor goes. The rest live in the menu. */

@@ -23,10 +23,7 @@ export default function Home() {
       <section className="mt-10 grid gap-5 rounded-[28px] bg-ink p-6 text-bg sm:p-10 lg:grid-cols-[1fr_auto] lg:items-center">
         <div>
           <h2 className="text-[clamp(1.5rem,2.6vw,2rem)] font-medium tracking-[-0.03em]">Run the whole loop on testnet.</h2>
-          <p className="mt-2 max-w-[60ch] text-[15px] opacity-70">
-            Mint mock USDC and WETH, deposit in an open window, move the price with a swap, then settle and watch the bond
-            pay or the carry accrue. Or start your own vault and post a bond.
-          </p>
+          <p className="mt-2 max-w-[60ch] text-[15px] opacity-70">Deposit, swap, settle. Or start your own vault.</p>
         </div>
         <div className="flex flex-wrap gap-2.5">
           <Link href="/vaults" className="inline-flex h-11 items-center gap-2 rounded-full bg-bg px-5 font-medium text-ink">
@@ -36,7 +33,7 @@ export default function Home() {
             Become a curator
           </Link>
           <Link href="/integrate" className="inline-flex h-11 items-center rounded-full px-3 font-medium opacity-70 hover:opacity-100">
-            Developer docs
+            Docs
           </Link>
         </div>
       </section>

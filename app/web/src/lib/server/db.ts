@@ -45,6 +45,18 @@ export type DbVault = {
   carry_bps: number | null; min_bond_bps: number | null; max_tick_dev: number | null; epoch_seconds: string | null; label: string | null;
 };
 
+/** Curator-set vault names (worker table vault_names). Never marks the DB down: the table may not exist before the worker's next boot. */
+export async function dbNames(): Promise<Record<string, string>> {
+  const p = pool();
+  if (!p) return {};
+  try {
+    const r = await p.query("SELECT vault, name FROM vault_names");
+    return Object.fromEntries(r.rows.map((x: { vault: string; name: string }) => [x.vault.toLowerCase(), x.name]));
+  } catch {
+    return {};
+  }
+}
+
 export async function dbVaults() {
   return q<DbVault>("SELECT * FROM vaults ORDER BY created_block ASC");
 }

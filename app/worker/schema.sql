@@ -100,3 +100,12 @@ CREATE TABLE IF NOT EXISTS client_logs (
 );
 CREATE INDEX IF NOT EXISTS client_logs_session_id_idx ON client_logs (session, id);
 CREATE INDEX IF NOT EXISTS client_logs_ts_idx ON client_logs (ts);
+
+-- curator-set display names (POST /name, signed by the vault's curator). The web shows name, else the built-in label, else the address.
+CREATE TABLE IF NOT EXISTS vault_names (
+  vault   text PRIMARY KEY,
+  name    text NOT NULL,
+  curator text NOT NULL,
+  sig     text NOT NULL,
+  ts      timestamptz NOT NULL DEFAULT now()
+);

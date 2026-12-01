@@ -212,20 +212,26 @@ export function IntegrateView() {
   const allAddrs = ADDRS.map((a) => `${a.name}: ${a.value}`).join("\n");
   return (
     <div className="pt-8 sm:pt-10">
-      <p className="text-[13px] font-medium text-ink-2">Developers</p>
-      <h1 className="mt-1 text-[clamp(2rem,4vw,2.6rem)] font-medium leading-tight tracking-[-0.04em]">Integrate Hurdle</h1>
-      <p className="mt-2 max-w-[64ch] text-[15.5px] text-ink-2">
-        Everything here is on Unichain Sepolia (chain 1301). Vaults are plain contracts: read them, deposit into them, settle them, or run one.
-        No SDK, no API key. The ABIs and addresses below are the ones this app uses.
-      </p>
+      <h1 className="text-[clamp(2rem,4vw,2.6rem)] font-medium leading-tight tracking-[-0.04em]">Docs</h1>
+      <p className="mt-2 max-w-[64ch] text-[15.5px] text-ink-2">Plain contracts on Unichain Sepolia (chain 1301). No SDK, no API key.</p>
 
       <nav aria-label="On this page" className="mt-5 flex flex-wrap gap-2 text-[13.5px]">
-        {[["#addresses", "Addresses"], ["#abis", "ABIs"], ["#snippets", "Snippets"], ["#errors", "Errors"], ["#rpc", "Network"]].map(([h, l]) => (
+        {[["#curators", "Curators"], ["#addresses", "Addresses"], ["#abis", "ABIs"], ["#snippets", "Snippets"], ["#errors", "Errors"], ["#rpc", "Network"]].map(([h, l]) => (
           <a key={h} href={h} className="rounded-full bg-surface px-3.5 py-1.5 text-ink-2 transition-colors hover:text-ink">{l}</a>
         ))}
       </nav>
 
-      <section id="addresses" className="mt-10 scroll-mt-24">
+      <section id="curators" className="mt-10 scroll-mt-24">
+        <h2 className="mb-3 text-[22px] font-semibold tracking-[-0.03em]">What a curator signs up for</h2>
+        <ul className="card max-w-[70ch] list-disc space-y-2 py-4 pl-9 pr-5 text-[14.5px] text-ink-2">
+          <li>Each epoch the vault settles against par. A miss is paid from your bond.</li>
+          <li>A miss that leaves the bond under half the floor fires you; the vault parks passive. You reclaim what is left one epoch later.</li>
+          <li>Capacity is bond ÷ floor: a bond worth $200 at 2% caps the vault at $10,000 of deposits.</li>
+          <li>Above par you earn your carry, after the bond is refilled. Deposits open in the first 5 minutes of each epoch.</li>
+        </ul>
+      </section>
+
+      <section id="addresses" className="mt-12 scroll-mt-24">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-[22px] font-semibold tracking-[-0.03em]">Addresses</h2>
           <CopyButton text={allAddrs} label="Copy all" />
