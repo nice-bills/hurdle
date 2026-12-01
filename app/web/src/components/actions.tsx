@@ -15,6 +15,7 @@ import { fmtBond, markPrice } from "@/lib/unit";
 import { epochInfo } from "./vault-list";
 import { RangeBar } from "./range-bar";
 import { Disclosure, Note, Segmented, btn, inputCls, useNow } from "./ui";
+import { IconBack } from "./icons";
 import { VaultNameField } from "./vault-name-field";
 import { Countdown } from "./motion";
 
@@ -65,32 +66,48 @@ export function ActionPanel({ vault, pool }: { vault: VaultSummary; pool: PoolSt
   const isCurator = Boolean(address && address.toLowerCase() === vault.curator.toLowerCase());
   const now = useNow(1000);
   const e = epochInfo(vault, now);
-  const [tab, setTab] = useState<Tab>(isCurator ? "curator" : e.due ? "settle" : "deposit");
-  const tabs: { id: Tab; label: string; dot?: boolean }[] = [
-    { id: "deposit", label: "Deposit" },
-    { id: "withdraw", label: "Withdraw" },
-    { id: "settle", label: "Settle", dot: e.due && !vault.fired },
-    ...(isCurator ? [{ id: "curator" as Tab, label: "Curator" }] : []),
-  ];
+  const [tab, setTab] = useState<Tab>(isCurator ? "curator" : "deposit");
+  const due = e.due && !vault.fired;
+  const manage = tab === "settle" || tab === "curator";
+  const pick = (t: Tab) => {
+    setTab(t);
+    try { (document.getElementById(`manage-${vault.address}`) as HTMLElement & { hidePopover?: () => void })?.hidePopover?.(); } catch {}
+  };
   return (
     <div className="card">
-      <div className="px-3 pt-3">
-        <Segmented
-          tabs
-          label="Vault actions"
-          value={tab}
-          onChange={setTab}
-          className="flex w-full"
-          options={tabs.map((t) => ({
-            v: t.id,
-            label: (
-              <span className="inline-flex items-center gap-1.5">
-                {t.label}
-                {t.dot && <span className="h-1.5 w-1.5 rounded-full bg-you" aria-label="due" />}
-              </span>
-            ),
-          }))}
-        />
+      <div className="flex items-center gap-2 px-3 pt-3">
+        {manage ? (
+          <button type="button" onClick={() => setTab("deposit")} className="inline-flex h-10 items-center gap-1.5 rounded-full px-2 text-[14px] font-medium text-ink-2 hover:text-ink">
+            <IconBack size={16} /> {tab === "settle" ? "Settle" : "Curator"}
+          </button>
+        ) : (
+          <Segmented
+            tabs
+            label="Vault actions"
+            value={tab}
+            onChange={setTab}
+            className="flex-1"
+            options={[{ v: "deposit" as Tab, label: "Deposit" }, { v: "withdraw" as Tab, label: "Withdraw" }]}
+          />
+        )}
+        <button
+          type="button"
+          popoverTarget={`manage-${vault.address}`}
+          className="relative ml-auto inline-flex h-10 items-center gap-1.5 rounded-full bg-bg-2 px-3.5 text-[13.5px] font-medium text-ink-2 hover:text-ink"
+        >
+          Manage
+          {due && <span className="h-1.5 w-1.5 rounded-full bg-you" aria-label="settle due" />}
+        </button>
+        <div id={`manage-${vault.address}`} popover="auto" className="m-auto w-[min(320px,calc(100vw-2rem))] rounded-2xl bg-surface p-2 text-[15px] text-ink shadow-[var(--shadow)] backdrop:bg-black/20">
+          <button type="button" onClick={() => pick("settle")} className="flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-left hover:bg-bg-2">
+            Settle epoch {due ? <span className="text-[13px] text-you">due now</span> : <span className="num text-[13px] text-ink-3">in {fmtDuration(e.left)}</span>}
+          </button>
+          {isCurator && (
+            <button type="button" onClick={() => pick("curator")} className="flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-left hover:bg-bg-2">
+              Curator tools <span className="text-[13px] text-ink-3">bond, range, name</span>
+            </button>
+          )}
+        </div>
       </div>
       <div className="p-4 sm:p-5">
         {!address ? (
@@ -111,18 +128,10 @@ export function ActionPanel({ vault, pool }: { vault: VaultSummary; pool: PoolSt
 
 function ConnectPrompt({ tab, vault, pool }: { tab: Tab; vault: VaultSummary; pool?: PoolState }) {
   const now = useNow(1000);
-  const e = epochInfo(vault, now);
-  const text: Record<Tab, string> = {
-    deposit: "Connect a wallet to deposit.",
-    withdraw: "Connect a wallet to withdraw.",
-    settle: e.due ? "This epoch is over. Anyone can settle it and earn 5% of the carry." : `Next settlement in ${fmtDuration(e.left)}.`,
-    curator: "Connect the curator's wallet.",
-  };
   const dep = tab === "deposit" ? depositStatus(vault, now, pool ? markPrice(pool) : 0) : null;
   return (
     <div className="space-y-4">
       {dep && <Note tone={dep.tone}>{dep.text}</Note>}
-      <p className="text-[14px] text-ink-2">{text[tab]}</p>
       <ConnectButton label="Connect wallet" showBalance={false} />
     </div>
   );

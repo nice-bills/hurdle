@@ -14,7 +14,7 @@ import { bondToUsd, usdPerEthFromTick } from "@/lib/math";
 import { TxStatus, useTx } from "@/lib/tx";
 import type { PoolState, VaultSummary } from "@/lib/types";
 import { PostBondForm, RebalanceForm } from "@/components/actions";
-import { Address as Addr, Disclosure, Note, btn, inputCls } from "@/components/ui";
+import { Address as Addr, Disclosure, Note, Skeleton, btn, inputCls } from "@/components/ui";
 import { VaultNameField } from "@/components/vault-name-field";
 import { NAME_MAX, cleanName, pendingName, setPendingName } from "@/lib/vault-names";
 import { IconArrow, IconCheck } from "@/components/icons";
@@ -69,19 +69,15 @@ export function CreateView() {
   const vault = sp.get("vault");
   const { address } = useAccount();
   return (
-    <div className="pt-8 sm:pt-10">
-      <h1 className="text-[clamp(2rem,4vw,2.6rem)] font-medium leading-tight tracking-[-0.04em]">Create a vault</h1>
-      <p className="mt-2 text-[15.5px] text-ink-2">
-        Your bond guarantees depositors par. <Link href="/integrate#curators" className="font-medium text-ink underline-offset-2 hover:underline">How it works</Link>
-      </p>
+    <div className="mx-auto max-w-[520px] pt-8 sm:pt-10">
+      <h1 className="text-[28px] font-medium tracking-[-0.03em]">Create a vault</h1>
+      {!(vault && isAddress(vault)) && <ResumeBanner />}
+      <Steps vault={vault && isAddress(vault) ? vault : null} />
       {!address && (
-        <div className="card mt-6 flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
-          <span className="text-[14px]">Connect the curator wallet.</span>
+        <div className="mt-6">
           <ConnectButton label="Connect wallet" showBalance={false} />
         </div>
       )}
-      {!(vault && isAddress(vault)) && <ResumeBanner />}
-      {vault && isAddress(vault) ? <Steps vault={vault} /> : <Steps vault={null} />}
     </div>
   );
 }
@@ -91,8 +87,8 @@ function ResumeBanner() {
   const resume = useUnfinishedVault(address);
   if (!resume) return null;
   return (
-    <div className="card fade-in mt-6 flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-      <div className="min-w-0 text-[15px] font-semibold">Continue setting up vault {short(resume)}</div>
+    <div className="fade-in mt-5 flex items-center justify-between gap-3 rounded-2xl bg-surface p-3 pl-4">
+      <div className="min-w-0 text-[15px] font-medium">Continue vault {short(resume)}</div>
       <button type="button" className={btn.primary} onClick={() => showVault(resume, true)}>
         Continue <IconArrow size={16} />
       </button>
@@ -100,19 +96,16 @@ function ResumeBanner() {
   );
 }
 
-function Step({ n, title, state, children }: { n: number; title: string; state: "done" | "active" | "todo"; children?: ReactNode }) {
+const STEP_TITLES = ["Set the terms", "Post a bond", "First deposit", "Deploy a range"];
+
+/** Progress dots: done steps filled, the current one a wide pill. */
+function Dots({ at }: { at: number }) {
   return (
-    <li className={`card relative p-4 pl-[60px] sm:p-5 sm:pl-[68px] ${state === "todo" ? "bg-transparent shadow-[inset_0_0_0_1px_var(--line)]" : ""}`}>
-      <span
-        className={`num absolute left-4 top-4 grid h-8 w-8 place-items-center rounded-full text-[13px] font-semibold sm:left-5 sm:top-5 ${
-          state === "done" ? "bg-good-soft text-good" : state === "active" ? "bg-ink text-bg" : "bg-bg-3 text-ink-3"
-        }`}
-      >
-        {state === "done" ? <IconCheck size={15} strokeWidth={2.4} /> : n}
-      </span>
-      <h2 className={`pt-1 text-[17px] font-semibold tracking-[-0.02em] ${state === "todo" ? "text-ink-3" : ""}`}>{title}</h2>
-      {state === "active" && <div className="fade-in mt-4">{children}</div>}
-    </li>
+    <div className="mt-6 flex items-center gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={Math.min(at + 1, 4)} aria-label={`Step ${Math.min(at + 1, 4)} of 4`}>
+      {STEP_TITLES.map((t, i) => (
+        <span key={t} className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${i === at ? "w-8 bg-ink" : i < at ? "w-1.5 bg-ink" : "w-1.5 bg-bg-3"}`} />
+      ))}
+    </div>
   );
 }
 
@@ -126,47 +119,33 @@ function Steps({ vault }: { vault: string | null }) {
   const ranged = v ? BigInt(v.liquidity) > 0n : false;
   const notCurator = v && address && v.curator.toLowerCase() !== address.toLowerCase();
   useEffect(() => { if (v && ranged && address && !notCurator) forgetVault(address); }, [v, ranged, address, notCurator]);
-  const state = (i: number): "done" | "active" | "todo" => {
-    const done = [Boolean(v), bonded, deposited, ranged];
-    if (done[i]) return "done";
-    return done.slice(0, i).every(Boolean) ? "active" : "todo";
-  };
+  const done = [Boolean(v), bonded, deposited, ranged];
+  const at = vault && !v ? 0 : done.findIndex((x) => !x) === -1 ? 4 : done.findIndex((x) => !x);
   return (
-    <div className="mt-6 grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6">
-      <ol className="space-y-2.5">
-        <Step n={1} title="Set the terms" state={vault && !v && q.isLoading ? "active" : state(0)}>
-          {vault && q.isLoading ? <p className="text-ink-2">Loading vault {short(vault)}…</p> : <CreateForm />}
-        </Step>
-        <Step n={2} title="Post a bond" state={state(1)}>
-          {v && <BondStep v={v} />}
-        </Step>
-        <Step n={3} title="Make the first deposit" state={state(2)}>
-          {v && d && <FirstDeposit v={v} pool={d.pool} />}
-        </Step>
-        <Step n={4} title="Deploy the first range" state={state(3)}>
-          {v && d && <RebalanceForm vault={v} pool={d.pool} onDone={() => q.refetch()} deployLabel="Deploy range" />}
-        </Step>
-        {v && ranged && (
-          <li>
-            <Note tone="good">
-              Your vault is live.{" "}
-              <Link href={`/vaults/${v.address}`} className="font-semibold underline">Open it</Link>
-            </Note>
-          </li>
-        )}
-      </ol>
-      <aside className="space-y-2.5 text-[13.5px] text-ink-2 lg:sticky lg:top-20 lg:self-start">
-        {v && (
-          <div className="card space-y-3 p-4 text-ink">
+    <div>
+      <Dots at={at} />
+      {at < 4 ? (
+        <h2 className="mt-3 text-[17px] font-medium">
+          <span className="text-ink-3">{at + 1}/4</span> {STEP_TITLES[at]}
+        </h2>
+      ) : null}
+      {notCurator && <div className="mt-4"><Note tone="warn">Switch to the curator wallet ({short(v!.curator)}) to continue.</Note></div>}
+      <div key={at} className="fade-in mt-5">
+        {at === 0 && (vault && q.isLoading ? <Skeleton className="h-48" /> : <CreateForm />)}
+        {at === 1 && v && <PostBondForm vault={v} />}
+        {at === 2 && v && d && <FirstDeposit v={v} pool={d.pool} />}
+        {at === 3 && v && d && <RebalanceForm vault={v} pool={d.pool} onDone={() => q.refetch()} deployLabel="Deploy range" />}
+        {at === 4 && v && (
+          <div className="space-y-5">
             <div>
-              <div className="text-[12.5px] text-ink-2">Your vault</div>
-              <Addr value={v.address} className="mt-1" />
+              <h2 className="text-[22px] font-medium tracking-[-0.02em]">Your vault is live</h2>
+              <Addr value={v.address} className="mt-1 text-ink-2" />
             </div>
-            {!notCurator && <VaultNameField vault={v.address} current={v.label} initial={pendingName() || undefined} />}
+            {!notCurator && !v.builtin && <VaultNameField vault={v.address} current={v.label} initial={pendingName() || undefined} />}
+            <Link href={`/vaults/${v.address}`} className={btn.primary + " w-full"}>Open vault</Link>
           </div>
         )}
-        {notCurator && <Note tone="warn">This wallet is not the curator ({short(v!.curator)}). Steps 2–4 need the curator wallet.</Note>}
-      </aside>
+      </div>
     </div>
   );
 }
@@ -254,10 +233,6 @@ function CreateForm() {
       )}
     </div>
   );
-}
-
-function BondStep({ v }: { v: VaultSummary }) {
-  return <PostBondForm vault={v} />;
 }
 
 function FirstDeposit({ v, pool }: { v: VaultSummary; pool: PoolState }) {

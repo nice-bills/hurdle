@@ -43,76 +43,58 @@ export function Monogram({ name, size = 36 }: { name: string; size?: number }) {
   );
 }
 
-/** One vault as a card (the reference's Projects card): name, bond against its floor, you vs par, the hour clock. */
-export function VaultCard({ v, price, bondIsWeth = BOND_IS_WETH, compact = false }: { v: VaultSummary; price: number; bondIsWeth?: boolean; compact?: boolean }) {
-  const now = useNow(1000);
+/** One vault as a dense row: name and status on the left, the one number that matters (you vs par) on the right.
+ *  Wider screens add deposits and bond columns. */
+export function VaultRow({ v, price, bondIsWeth = BOND_IS_WETH }: { v: VaultSummary; price: number; bondIsWeth?: boolean }) {
   const { unit } = useUnit();
-  const e = epochInfo(v, now);
   const g = vsPar(v, unit);
   useNameOverrides();
   const name = vaultName(v);
   return (
-    <Link
-      href={`/vaults/${v.address}`}
-      className="card lift group block p-4"
-    >
-      <div className="flex items-center gap-3">
-        <Monogram name={name} />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[15px] font-medium">{name}</div>
-          <div className="truncate text-[12px] text-ink-3">{v.note ? v.note.split(",")[0] : name.startsWith("Vault 0x") ? `curator ${short(v.curator)}` : short(v.address)}</div>
-        </div>
-        <StatusPill status={v.status} size="sm" />
-      </div>
-
-      <div className="mt-4 flex items-end justify-between gap-3">
-        <div>
-          <div className="text-[12px] text-ink-2">You vs par</div>
-          <div className="num text-[24px] font-medium leading-tight tracking-[-0.03em]">{g ? fmtPts(g.you) : <span className="text-[15px] text-ink-2">no settle yet</span>}</div>
-        </div>
-        <div className="text-right">
-          <div className="text-[12px] text-ink-2">Deposits</div>
-          <div className="num text-[15px] font-medium">{money(v.nav, price, unit, 4, bondIsWeth)}</div>
-        </div>
-      </div>
-
-      <div className="mt-3.5 flex items-center justify-between gap-2 text-[12px] text-ink-2">
-        <span className="num">{v.bondBps != null ? `bond ${(v.bondBps / 100).toFixed(1)}%` : ""}</span>
-        {v.fired ? (
-          <Chip>{v.parked ? "Parked passive" : "Parking"}</Chip>
-        ) : e.due ? (
-          <Chip tone="ink">Settle due</Chip>
-        ) : !compact && e.windowOpen ? (
-          <Chip tone="good">Deposits open · <Countdown sec={e.windowLeft} className="ml-1" /></Chip>
-        ) : (
-          <Chip><span className="num">Settles in <Countdown sec={e.left} /></span></Chip>
-        )}
-      </div>
+    <Link href={`/vaults/${v.address}`} className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-bg-2 sm:grid sm:grid-cols-[minmax(0,1fr)_120px_100px_110px]">
+      <span className="flex min-w-0 flex-1 items-center gap-3">
+        <Monogram name={name} size={34} />
+        <span className="min-w-0">
+          <span className="block truncate text-[15px] font-medium">{name}</span>
+          {v.status !== "ACTIVE" && <span className={`block text-[12.5px] ${v.status === "FIRED" ? "text-bad" : "text-ice"}`}>{v.status === "FIRED" ? "Fired" : "Frozen"}</span>}
+        </span>
+      </span>
+      <span className="num hidden text-right text-[14px] text-ink-2 sm:block">{money(v.nav, price, unit, 4, bondIsWeth)}</span>
+      <span className="num hidden text-right text-[14px] text-ink-2 sm:block">{v.bondBps != null ? `${(v.bondBps / 100).toFixed(1)}%` : "–"}</span>
+      <span className={`num text-right text-[16px] font-medium ${g && g.you < -0.00005 ? "text-bad" : ""}`}>{g ? fmtPts(g.you) : <span className="text-[14px] text-ink-3">new</span>}</span>
     </Link>
   );
 }
 
 /** `price` = USD per ETH at the hook TWAP (what the contract marks NAV at). */
-export function VaultList({ vaults, price, compact = false, bondIsWeth = BOND_IS_WETH }: { vaults: VaultSummary[]; price: number; compact?: boolean; bondIsWeth?: boolean }) {
+export function VaultList({ vaults, price, bondIsWeth = BOND_IS_WETH }: { vaults: VaultSummary[]; price: number; compact?: boolean; bondIsWeth?: boolean }) {
   return (
-    <ul className={`stagger grid gap-2.5 ${compact ? "" : "sm:grid-cols-2 lg:grid-cols-3"}`}>
-      {vaults.map((v) => (
-        <li key={v.address}>
-          <VaultCard v={v} price={price} bondIsWeth={bondIsWeth} compact={compact} />
-        </li>
-      ))}
-    </ul>
+    <div className="card overflow-hidden p-0">
+      <div className="flex justify-between px-4 pb-1 pt-3 text-[12.5px] text-ink-3 sm:grid sm:grid-cols-[minmax(0,1fr)_120px_100px_110px]">
+        <span>Vault</span>
+        <span className="hidden text-right sm:block">Deposits</span>
+        <span className="hidden text-right sm:block">Bond</span>
+        <span className="text-right">You vs par</span>
+      </div>
+      <ul className="stagger divide-y divide-line">
+        {vaults.map((v) => (
+          <li key={v.address}>
+            <VaultRow v={v} price={price} bondIsWeth={bondIsWeth} />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
-export function VaultListSkeleton({ rows = 2, compact = false }: { rows?: number; compact?: boolean }) {
+export function VaultListSkeleton({ rows = 2 }: { rows?: number; compact?: boolean }) {
   return (
-    <div className={`grid gap-2.5 ${compact ? "" : "sm:grid-cols-2 lg:grid-cols-3"}`} aria-busy="true" aria-label="Loading vaults">
+    <div className="card divide-y divide-line overflow-hidden p-0" aria-busy="true" aria-label="Loading vaults">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="card p-4">
-          <div className="flex items-center gap-3"><span className="skeleton block h-9 w-9 rounded-full" /><span className="skeleton block h-4 w-32" /></div>
-          <span className="skeleton mt-5 block h-6 w-24" />
-          <span className="skeleton mt-5 block h-1 w-full" />
+        <div key={i} className="flex items-center gap-3 px-4 py-3.5">
+          <span className="skeleton block h-[34px] w-[34px] rounded-full" />
+          <span className="skeleton block h-4 w-32" />
+          <span className="skeleton ml-auto block h-4 w-14" />
         </div>
       ))}
     </div>

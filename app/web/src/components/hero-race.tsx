@@ -33,7 +33,8 @@ function gapParts(g: number) {
   return [{ t: i }, { t: rest ? "." + rest : "", dim: true }].filter((x) => x.t);
 }
 
-export function HeroRace() {
+/** `embedded`: just the race card (no headline, no explainer), for the Replay page. */
+export function HeroRace({ embedded = false }: { embedded?: boolean }) {
   const { data: ov } = useOverview();
   const v = ov ? featured(ov.vaults) : null;
   const { data: d } = useVaultDetail(v?.address ?? null);
@@ -154,9 +155,10 @@ export function HeroRace() {
   return (
     <PressureField>
       {(wx) => (
-      <div className="p-3 sm:p-8">
+      <div className={embedded ? "p-2 sm:p-4" : "p-3 sm:p-8"}>
       {/* phones: no panel, the field shows around and between the lines; each line gets its own tight scrim.
           wider screens: one frosted reading panel */}
+      {!embedded && (
       <div className="mx-auto max-w-[820px] px-1 pb-14 pt-12 sm:mb-6 sm:rounded-[26px] sm:bg-surface/85 sm:px-10 sm:py-8 sm:text-center sm:backdrop-blur-md">
         <p className="rise mb-4 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1 text-[12.5px] text-ink-2 sm:bg-bg-2">
           <span className={`h-2 w-2 rounded-full ${wx.tone === "you" ? "bg-you" : wx.tone === "ice" ? "bg-ice" : "bg-good"}`} />
@@ -166,6 +168,7 @@ export function HeroRace() {
           <span className="rounded-[10px] bg-surface/92 box-decoration-clone px-2 py-0.5 sm:rounded-none sm:bg-transparent sm:p-0">Every hour, your curator jumps a hurdle. Miss it, and their bond pays you.</span>
         </h1>
       </div>
+      )}
 
       <div className="card relative overflow-hidden p-2 sm:p-3">
         <div className="flex flex-wrap items-start justify-between gap-3 px-3 pt-3 sm:px-4">
@@ -269,16 +272,16 @@ export function HeroRace() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-3 pb-3 sm:px-4">
-          <p className="max-w-[60ch] text-[13px] text-ink-2">
+          <p className={`max-w-[60ch] text-[13px] text-ink-2 ${embedded ? "sr-only" : ""}`}>
             Each post is one real <code className="font-mono text-[12px]">settle()</code> on Unichain Sepolia. Cleared: the curator beat par and earns carry. Knocked over: the bond paid depositors back to par.
           </p>
           <div className="flex flex-wrap gap-2">
             <Link href={v ? `/vaults/${v.address}` : "/vaults"} className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[15px] font-medium text-bg transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]">
               Open this vault <IconArrow size={16} />
             </Link>
-            <Link href="/replay" className="inline-flex h-11 items-center rounded-full bg-bg-2 px-5 text-[15px] font-medium transition-[transform,background-color] duration-150 hover:bg-bg-3 active:scale-[0.97]">
+            {!embedded && <Link href="/replay" className="inline-flex h-11 items-center rounded-full bg-bg-2 px-5 text-[15px] font-medium transition-[transform,background-color] duration-150 hover:bg-bg-3 active:scale-[0.97]">
               Watch a real week
-            </Link>
+            </Link>}
           </div>
         </div>
       </div>
