@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {Vm} from "forge-std/Test.sol";
 import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
 import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
 import {PoolKey} from "v4-core/src/types/PoolKey.sol";
@@ -201,6 +202,40 @@ contract MutationKillsVault is VaultFixture {
         );
         vm.roll(block.number + 1);
         vm.warp(block.timestamp + 600);
+    }
+
+    // ---- the settler bounty is for third parties only ------------------------------------------------------------
+
+    function _settledEvents(address caller) internal returns (bool paidSettler, uint256 carry) {
+        vm.recordLogs();
+        vm.prank(caller);
+        vault.settle();
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter != address(vault)) continue;
+            if (logs[i].topics[0] == IHurdleVault.SettlerPaid.selector) paidSettler = true;
+            if (logs[i].topics[0] == IHurdleVault.Settled.selector) {
+                (, , carry,,,) = abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, uint256, uint160));
+            }
+        }
+    }
+
+    function test_curatorSettlingItselfPaysNoSettlerBounty() public {
+        vault = _newVault(1e18);
+        _skilledEpoch(vault);
+        uint256 snap = vm.snapshotState();
+        (bool byCurator, uint256 carry) = _settledEvents(CURATOR);
+        assertGt(carry, 0, "scenario: carry");
+        assertFalse(byCurator, "the curator paid itself a bounty");
+        uint256 curatorAlone = vault.balanceOf(CURATOR);
+        assertGt(curatorAlone, 0);
+        vm.revertToState(snap);
+        (bool byKeeper,) = _settledEvents(address(0xEE));
+        assertTrue(byKeeper, "a third-party settler is paid");
+        uint256 bounty = vault.balanceOf(address(0xEE));
+        assertGt(bounty, 0);
+        assertEq(bounty + vault.balanceOf(CURATOR), curatorAlone, "the bounty comes out of the curator's carry, nobody else's");
+        assertEq(bounty, FullMath.mulDiv(curatorAlone, 500, 10_000), "bounty is 5% of the carry shares");
     }
 
     // ---- mid-epoch exit: the carry a withdrawer pays, to the wei -------------------------------------------------
