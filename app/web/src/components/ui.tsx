@@ -240,6 +240,8 @@ export function Disclosure({ label = "Details", children, className = "" }: { la
 const GLOSSARY = {
   par: "What a passive full-range LP in the same pool earned. The curator guarantees you at least this.",
   bond: "Money the curator puts up. If the vault misses par, the bond pays depositors the difference.",
+  backing: "Money you add to the curator's bond. It pays depositors first if the curator misses par, and earns you a share of the curator's carry.",
+  "bond per token": "Bond left per hBACK token, carry not included. It falls when the bond pays a shortfall. hBACK can be sold: the bond itself is locked until the curator is fired.",
   floor: "The smallest bond allowed, as a % of deposits. Below it, deposits pause until the curator tops up.",
 } as const;
 

@@ -2,13 +2,14 @@
 
 import { useState, type ReactNode } from "react";
 import { formatUnits, maxUint256, parseUnits, type Address } from "viem";
-import { useAccount, useReadContract, useReadContracts } from "wagmi";
+import { useQuery } from "@tanstack/react-query";
+import { useAccount, usePublicClient, useReadContract, useReadContracts } from "wagmi";
 import { backedCuratorAbi, erc20Abi } from "@/shared/abis";
-import { ADDR, BOND, CHAIN_ID } from "@/lib/chain";
+import { ADDR, BACKED_START_BLOCK, BOND, CHAIN_ID } from "@/lib/chain";
 import { fmtBond } from "@/lib/unit";
 import { TxStatus, useTx } from "@/lib/tx";
 import type { PoolState, VaultSummary } from "@/lib/types";
-import { Note, btn, inputCls, Address as Addr } from "./ui";
+import { Balance, Disclosure, Note, Term, btn, inputCls, Address as Addr } from "./ui";
 import { RebalanceForm } from "./actions";
 
 const isBackedVault = (backed: string | undefined, vault: string) => Boolean(backed) && backed!.toLowerCase() === vault.toLowerCase();
@@ -20,7 +21,7 @@ export function useIsBacked(vault: string, curator: string): boolean {
     address: curator as Address,
     abi: backedCuratorAbi,
     functionName: "vault",
-    query: { staleTime: Infinity, retry: false },
+    query: { staleTime: Infinity, retry: false, enabled: /^0x[0-9a-fA-F]{40}$/.test(curator) },
   });
   return isBackedVault(r.data as string | undefined, vault);
 }
@@ -77,10 +78,34 @@ function Row({ k, v }: { k: ReactNode; v: ReactNode }) {
   );
 }
 
+/** Backers = holders of hBACK, counted from Transfer logs since the factory's start block (client side, no indexer). */
+function useBackerCount(backed: Address): number | null {
+  const client = usePublicClient({ chainId: CHAIN_ID });
+  const q = useQuery({
+    queryKey: ["backer-count", backed.toLowerCase()],
+    enabled: Boolean(client),
+    refetchInterval: 30_000,
+    retry: 1,
+    queryFn: async () => {
+      const ev = backedCuratorAbi.find((x) => x.type === "event" && x.name === "Transfer")!;
+      const logs = await client!.getLogs({ address: backed, event: ev as never, fromBlock: BigInt(BACKED_START_BLOCK), toBlock: "latest" });
+      const bal = new Map<string, bigint>();
+      for (const l of logs as unknown as { args: { from: string; to: string; value: bigint } }[]) {
+        const { from, to, value } = l.args;
+        if (from !== "0x0000000000000000000000000000000000000000") bal.set(from, (bal.get(from) ?? 0n) - value);
+        if (to !== "0x0000000000000000000000000000000000000000") bal.set(to, (bal.get(to) ?? 0n) + value);
+      }
+      return [...bal.values()].filter((v) => v > 0n).length;
+    },
+  });
+  return q.data ?? null;
+}
+
 /** "Back" tab: stake behind this curator's bond through its BackedCurator (hBACK token). */
 export function BackPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState }) {
   const backed = vault.curator as Address;
   const s = useBackedState(backed);
+  const count = useBackerCount(backed);
   const tx = useTx("back");
   const [amt, setAmt] = useState("");
   let v: bigint | null = null;
@@ -99,26 +124,26 @@ export function BackPanel({ vault, pool }: { vault: VaultSummary; pool: PoolStat
     if (rc) setAmt("");
     s.refetch();
   };
-  const act = (label: string, fn: "claimCarry" | "reclaim", args: readonly unknown[] = []) =>
-    tx.run(label, { address: backed, abi: backedCuratorAbi, functionName: fn, args } as never).then(() => s.refetch());
+  const act = (label: string, fn: "claimCarry" | "reclaim") =>
+    tx.run(label, { address: backed, abi: backedCuratorAbi, functionName: fn, args: [] } as never).then(() => s.refetch());
 
   return (
     <div className="space-y-4">
       <div className="rows rounded-2xl bg-bg-2 px-3">
-        <Row k="Bond" v={`${fmtBond(s.bondValue)} ${BOND.symbol}`} />
-        <Row k="Your backing" v={`${fmtBond(s.mine)} hBACK`} />
-        <Row k="Bond per token" v={s.supply > 0n ? `${fmtBond(s.perToken)} ${BOND.symbol}` : "–"} />
-        <Row k="Your carry to claim" v={`${fmtBond(s.carry)} ${BOND.symbol}`} />
+        <Row k={<>Bond<Term t="bond" /></>} v={`${fmtBond(s.bondValue)} ${BOND.symbol}`} />
+        <Row k={<>Your backing<Term t="backing" /></>} v={`${fmtBond(s.mine)} hBACK`} />
+        <Row k={<>Bond per token<Term t="bond per token" /></>} v={s.supply > 0n ? `${fmtBond(s.perToken)} ${BOND.symbol}` : "–"} />
+        <Row k="Backers" v={count ?? "–"} />
       </div>
       {!vault.fired ? (
         <>
           <div>
             <label htmlFor="back-amt" className="text-[13px] font-medium">Back with {BOND.symbol}</label>
             <input id="back-amt" inputMode="decimal" className={inputCls + " mt-1.5"} placeholder="0.0" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} />
-            <p className="mt-1 text-[12.5px] text-ink-2">Balance {fmtBond(s.bal)} {BOND.symbol}. Your bond pays depositors first if the curator misses par.</p>
+            <Balance onPick={s.bal > 0n ? () => setAmt(formatUnits(s.bal, BOND.decimals)) : undefined}>{fmtBond(s.bal)} {BOND.symbol}</Balance>
           </div>
           <button className={btn.primary + " w-full"} disabled={tx.busy || !v || v > s.bal} onClick={back}>
-            {!v ? "Enter amount" : v > s.bal ? "Not enough " + BOND.symbol : s.allow < v ? "Approve and back" : "Back"}
+            {!v ? "Enter amount" : v > s.bal ? "Not enough " + BOND.symbol : "Back"}
           </button>
         </>
       ) : s.reclaimed ? (
@@ -126,29 +151,27 @@ export function BackPanel({ vault, pool }: { vault: VaultSummary; pool: PoolStat
           Redeem {fmtBond(s.mine)} hBACK
         </button>
       ) : (
-        <>
-          <Note tone="bad">The curator was fired. Reclaim returns what is left of the bond once the vault is parked, one epoch after firing.</Note>
-          <button className={btn.primary + " w-full"} disabled={tx.busy} onClick={() => act("Reclaiming…", "reclaim")}>Reclaim bond</button>
-        </>
+        <button className={btn.primary + " w-full"} disabled={tx.busy} onClick={() => act("Reclaiming…", "reclaim")}>Reclaim bond</button>
       )}
-      <button className={btn.ghost + " w-full"} disabled={tx.busy || s.carry === 0n} onClick={() => act("Claiming…", "claimCarry")}>
-        Claim carry
-      </button>
+      {s.carry > 0n && (
+        <button className={btn.ghost + " w-full"} disabled={tx.busy} onClick={() => act("Claiming…", "claimCarry")}>
+          Claim carry · {fmtBond(s.carry)} {BOND.symbol}
+        </button>
+      )}
       <TxStatus state={tx.state} />
-      <div className="rows rounded-2xl bg-bg-2 px-3">
-        <Row k="Operator" v={s.operator && s.operator !== "0x0000000000000000000000000000000000000000" ? <Addr value={s.operator} /> : "none"} />
-        <Row k="Operator cut" v={`${s.cutBps / 100}%`} />
-        <Row k="Bond per token vs first backer" v={s.supply > 0n ? `${sinceFirst >= 0 ? "+" : ""}${sinceFirst.toFixed(2)}%` : "–"} />
-      </div>
-      <p className="px-1 text-[12.5px] leading-relaxed text-ink-2">
-        The last figure is the bond only, not carry, and later backers entered at other prices. hBACK is a plain token you can sell: the bond is locked until firing.
-      </p>
-      {isOp && !vault.fired && (
-        <section className="border-t border-line pt-4">
-          <h3 className="mb-3 text-[14px] font-semibold">Operator: rebalance</h3>
-          <RebalanceForm vault={vault} pool={pool} via={backed} />
-        </section>
-      )}
+      <Disclosure>
+        <div className="rows rounded-2xl bg-bg-2 px-3">
+          <Row k="Operator" v={s.operator && s.operator !== "0x0000000000000000000000000000000000000000" ? <Addr value={s.operator} /> : "none"} />
+          <Row k="Operator cut" v={`${s.cutBps / 100}%`} />
+          <Row k="Bond vs first backer" v={s.supply > 0n ? `${sinceFirst >= 0 ? "+" : ""}${sinceFirst.toFixed(2)}%` : "–"} />
+        </div>
+        {isOp && !vault.fired && (
+          <section className="pt-2">
+            <h3 className="mb-3 text-[14px] font-semibold">Rebalance</h3>
+            <RebalanceForm vault={vault} pool={pool} via={backed} />
+          </section>
+        )}
+      </Disclosure>
     </div>
   );
 }

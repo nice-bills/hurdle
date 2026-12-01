@@ -42,7 +42,7 @@ function parseAmt(s: string, dec: number): bigint | null {
 }
 
 /** Reads everything the connected wallet needs for this vault. */
-function useWalletState(vault: Address, native = false) {
+function useWalletState(vault: Address, native = false, spender: Address = vault) {
   const { address } = useAccount();
   const eth = useBalance({ address, chainId: CHAIN_ID, query: { enabled: native && Boolean(address), refetchInterval: 10_000 } });
   const me = address ?? ADDR.factory;
@@ -52,8 +52,8 @@ function useWalletState(vault: Address, native = false) {
     contracts: [
       { chainId: CHAIN_ID, address: TOKENS.token0.address, abi: erc20Abi, functionName: "balanceOf", args: [me] },
       { chainId: CHAIN_ID, address: TOKENS.token1.address, abi: erc20Abi, functionName: "balanceOf", args: [me] },
-      { chainId: CHAIN_ID, address: TOKENS.token0.address, abi: erc20Abi, functionName: "allowance", args: [me, vault] },
-      { chainId: CHAIN_ID, address: TOKENS.token1.address, abi: erc20Abi, functionName: "allowance", args: [me, vault] },
+      { chainId: CHAIN_ID, address: TOKENS.token0.address, abi: erc20Abi, functionName: "allowance", args: [me, spender] },
+      { chainId: CHAIN_ID, address: TOKENS.token1.address, abi: erc20Abi, functionName: "allowance", args: [me, spender] },
       { chainId: CHAIN_ID, address: vault, abi: vaultAbi, functionName: "balanceOf", args: [me] },
     ],
   });
@@ -457,8 +457,9 @@ export function RebalanceForm({ vault, pool, onDone, deployLabel = "Rebalance", 
   );
 }
 
-export function PostBondForm({ vault, onDone }: { vault: VaultSummary; onDone?: () => void }) {
-  const w = useWalletState(vault.address as Address);
+/** `via`: the curator is a BackedCurator: the bond goes in through its `back()` (hBACK minted to the caller). */
+export function PostBondForm({ vault, onDone, via }: { vault: VaultSummary; onDone?: () => void; via?: Address }) {
+  const w = useWalletState(vault.address as Address, false, via);
   const tx = useTx("post-bond");
   const nav = vault.nav ? BigInt(vault.nav) : 0n;
   const bv = BigInt(vault.bondValue ?? vault.bond ?? "0");
@@ -469,10 +470,12 @@ export function PostBondForm({ vault, onDone }: { vault: VaultSummary; onDone?: 
   const needApprove = v != null && w.allow1 < v;
   const post = async () => {
     if (needApprove) {
-      const ok = await tx.run("Approving…", { address: BOND.address, abi: erc20Abi, functionName: "approve", args: [vault.address as Address, maxUint256] });
+      const ok = await tx.run("Approving…", { address: BOND.address, abi: erc20Abi, functionName: "approve", args: [(via ?? vault.address) as Address, maxUint256] });
       if (!ok) return void w.refetch();
     }
-    const rc = await tx.run("Posting bond…", { address: vault.address as Address, abi: vaultAbi, functionName: "postBond", args: [v!] });
+    const rc = await tx.run(via ? "Backing…" : "Posting bond…", via
+      ? { address: via, abi: backedCuratorAbi, functionName: "back", args: [v!] } as never
+      : { address: vault.address as Address, abi: vaultAbi, functionName: "postBond", args: [v!] });
     if (rc) { setAmt(""); onDone?.(); }
     w.refetch();
   };
@@ -492,7 +495,7 @@ export function PostBondForm({ vault, onDone }: { vault: VaultSummary; onDone?: 
         </>
       )}
       <button className={btn.primary + " w-full"} disabled={tx.busy || !v || v > w.bal1 || vault.fired} onClick={post}>
-        {vault.fired ? "Fired: no bond needed" : "Post bond"}
+        {vault.fired ? "Fired: no bond needed" : via ? "Back this vault" : "Post bond"}
       </button>
       <TxStatus state={tx.state} />
       {nav > 0n && (
