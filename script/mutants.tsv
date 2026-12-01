@@ -1,0 +1,167 @@
+# id	file	line	old	new	kind	note (non-empty = documented equivalent/benign: reason)
+M001	src/HurdleVault.sol	260	> epochStart	>= epochStart	boundary	
+M002	src/HurdleVault.sol	271	supply > navBefore	supply >= navBefore	boundary	
+M003	src/HurdleVault.sol	240	< uint256(minBondBps) * value	<= uint256(minBondBps) * value	boundary	
+M004	src/HurdleVault.sol	229	value <= DEAD_SHARES	value < DEAD_SHARES	boundary	
+M005	src/HurdleVault.sol	230	value - DEAD_SHARES	value	arithmetic	
+M006	src/HurdleVault.sol	231	balanceOf[address(0)] += DEAD_SHARES;	<EMPTY>	skip assignment	
+M007	src/HurdleVault.sol	274	mulDivRoundingUp	mulDiv	rounding	
+M008	src/HurdleVault.sol	275	mulDivRoundingUp	mulDiv	rounding	
+M009	src/HurdleVault.sol	277	mulDivRoundingUp	mulDiv	rounding	
+M010	src/HurdleVault.sol	288	supply + shares, supply	supply, supply	arithmetic	
+M011	src/HurdleVault.sol	293	!fired && _belowFloor()	_belowFloor()	guard	
+M012	src/HurdleVault.sol	316	msg.sender == curator ? 0 :	msg.sender != curator ? 0 :	comparison	
+M013	src/HurdleVault.sol	318	start.timestamp != block.timestamp	start.timestamp == block.timestamp	comparison	
+M014	src/HurdleVault.sol	323	deficit = deficitBefore - owedDeficit;	deficit = deficitBefore;	skip assignment	
+M015	src/HurdleVault.sol	338	supply - burn	supply + burn	sign	
+M016	src/HurdleVault.sol	358	if (owner == curator) return 0;	<EMPTY>	remove guard	
+M017	src/HurdleVault.sol	362	navNow <= benchNow	navNow < benchNow	boundary	
+M018	src/HurdleVault.sol	364	mulDiv	mulDivRoundingUp	rounding	
+M019	src/HurdleVault.sol	366	excess < owedDeficit	excess > owedDeficit	comparison	
+M020	src/HurdleVault.sol	367	deficit -= recoup;	<EMPTY>	skip assignment	
+M021	src/HurdleVault.sol	368	excess - recoup	excess	arithmetic	
+M022	src/HurdleVault.sol	370	mulDivRoundingUp	mulDiv	rounding	
+M023	src/HurdleVault.sol	371	recoup, take	take, take	arithmetic	
+M024	src/HurdleVault.sol	374	paidShares - toBond	paidShares	arithmetic	
+M025	src/HurdleVault.sol	527	<	<=	boundary	
+M026	src/HurdleVault.sol	541	<	<=	boundary	
+M027	src/HurdleVault.sol	558	>=	>	boundary	
+M028	src/HurdleVault.sol	566	if (epochEnd)	if (!epochEnd)	comparison	
+M029	src/HurdleVault.sol	571	||	&&	logic	
+M030	src/HurdleVault.sol	585	>=	>	boundary	
+M031	src/HurdleVault.sol	586	!fired	fired	comparison	
+M032	src/HurdleVault.sol	590	navNow + tokens	navNow	arithmetic	
+M033	src/HurdleVault.sol	597	paid > 0	paid >= 0	boundary	
+M034	src/HurdleVault.sol	597	20_000	10_000	constant	
+M035	src/HurdleVault.sol	597	< uint256(minBondBps)	<= uint256(minBondBps)	boundary	
+M036	src/HurdleVault.sol	599	firedAt = uint64(block.timestamp);	<EMPTY>	skip assignment	
+M037	src/HurdleVault.sol	604	navAfter	navNow	arithmetic	
+M038	src/HurdleVault.sol	616	t - _excluded()	t	arithmetic	
+M039	src/HurdleVault.sol	617	mulDivRoundingUp	mulDiv	rounding	
+M040	src/HurdleVault.sol	618	excess < gross	excess > gross	comparison	
+M041	src/HurdleVault.sol	619	recoup == gross	recoup >= gross	boundary	
+M042	src/HurdleVault.sol	619	mulDiv(recoup, dep, t)	recoup	arithmetic	
+M043	src/HurdleVault.sol	621	excess - recoup	excess	arithmetic	
+M044	src/HurdleVault.sol	622	recoup + carry	carry	arithmetic	
+M045	src/HurdleVault.sol	623	>=	>	boundary	
+M046	src/HurdleVault.sol	624	navNow - take	navNow	arithmetic	
+M047	src/HurdleVault.sol	625	recoup, take	take, take	arithmetic	
+M048	src/HurdleVault.sol	628	||	&&	logic	
+M049	src/HurdleVault.sol	86	500	600	constant	
+M050	src/HurdleVault.sol	631	carryShares - bounty	carryShares	arithmetic	
+M051	src/HurdleVault.sol	638	totalSupply += newShares;	<EMPTY>	skip assignment	
+M052	src/HurdleVault.sol	648	b + c	b	arithmetic	
+M053	src/HurdleVault.sol	650	t - x, t	t, t	arithmetic	
+M054	src/HurdleVault.sol	654	k > b	k < b	comparison	
+M055	src/HurdleVault.sol	659	if (paid > owed) paid = owed;	<EMPTY>	remove guard	
+M056	src/HurdleVault.sol	666	FullMath.mulDiv(rest, t2, t2 - x2)	rest	arithmetic	
+M057	src/HurdleVault.sol	667	gross < bond	gross > bond	comparison	
+M058	src/HurdleVault.sol	668	bond -= tokens;	<EMPTY>	skip assignment	
+M059	src/HurdleVault.sol	676	bondShares += c - keep;	<EMPTY>	skip assignment	
+M060	src/HurdleVault.sol	678	deficit += paid;	<EMPTY>	skip assignment	
+M061	src/HurdleVault.sol	683	(_twinLo, _twinHi) = (_tickLower, _tickUpper);	<EMPTY>	skip assignment	
+M062	src/HurdleVault.sol	688	rebalancesThisEpoch = 0;	<EMPTY>	skip assignment	
+M063	src/HurdleVault.sol	687	epochStart = uint64(block.timestamp);	<EMPTY>	skip assignment	
+M064	src/HurdleVault.sol	706	2 * uint256(s0)	uint256(s0)	arithmetic	
+M065	src/HurdleVault.sol	707	2 * uint256(s1)	uint256(s1)	arithmetic	
+M066	src/HurdleVault.sol	710	fees < maxFees	fees > maxFees	comparison	
+M067	src/HurdleVault.sol	709	365 days	364 days	constant	
+M068	src/HurdleVault.sol	63	8_000	9_000	constant	
+M069	src/HurdleVault.sol	202	>=	>	boundary	
+M070	src/HurdleVault.sol	202	capFee * 16	capFee * 15	constant	
+M071	src/HurdleVault.sol	819	) + a1;	);	arithmetic	
+M072	src/HurdleVault.sol	716	bond + 	<EMPTY>	arithmetic	
+M073	src/HurdleVault.sol	736	twin > bench ? twin - bench : 0	0	skip assignment	
+M074	src/HurdleVault.sol	736	twin > bench	twin >= bench	boundary	
+M075	src/HurdleVault.sol	742	rest - gap	rest	arithmetic	
+M076	src/HurdleVault.sol	742	rest > gap	rest >= gap	boundary	
+M077	src/HurdleVault.sol	742	10_000	1_000	constant	
+M078	src/HurdleVault.sol	758	if (v0 == 0) return 0;	<EMPTY>	remove guard	
+M079	src/HurdleVault.sol	760	_refValue(s1, sa, sb) + fees	_refValue(s1, sa, sb)	arithmetic	
+M080	src/HurdleVault.sol	760	mulDiv	mulDivRoundingUp	rounding	
+M081	src/HurdleVault.sol	92	1e27	1e24	constant	
+M082	src/HurdleVault.sol	992	tickUpper - tickLower < _twinHi - _twinLo	tickUpper - tickLower > _twinHi - _twinLo	comparison	
+M083	src/HurdleVault.sol	992	_twinHi == _twinLo || 	<EMPTY>	remove guard	
+M084	src/HurdleVault.sol	519	<	<=	boundary	
+M085	src/HurdleVault.sol	482	>	>=	boundary	
+M086	src/HurdleVault.sol	57	4	5	constant	
+M087	src/HurdleVault.sol	961	d <= maxTickDeviation	d < maxTickDeviation	boundary	
+M088	src/HurdleVault.sol	977	d > lim	d >= lim	boundary	
+M089	src/HurdleVault.sol	500	<=	<	boundary	
+M090	src/HurdleVault.sol	187	<=	<	boundary	
+M091	src/HurdleVault.sol	188	>= 100	> 100	boundary	
+M092	src/HurdleVault.sol	189	>=	>	boundary	
+M093	src/HurdleVault.sol	447	amount1 < d	amount1 > d	comparison	
+M094	src/HurdleVault.sol	328	mulDiv	mulDivRoundingUp	rounding	
+M095	src/HurdleVault.sol	485	>	>=	boundary	
+M096	src/HurdleVault.sol	548	balanceOf[curator] += sh;	<EMPTY>	skip assignment	
+M097	src/ParHistory.sol	117	<	<=	boundary	
+M098	src/ParHistory.sol	124	last.index	WAD	arithmetic	
+M099	src/ParHistory.sol	142	>=	>	boundary	
+M100	src/ParHistory.sol	142	capFee * 16	capFee * 15	constant	
+M101	src/ParHistory.sol	153	>=	>	boundary	
+M102	src/ParHistory.sol	159	>	>=	boundary	
+M103	src/ParHistory.sol	165	>=	>	boundary	
+M104	src/ParHistory.sol	188	exact || 	<EMPTY>	remove guard	
+M105	src/ParHistory.sol	192	b.index >= a.index	b.index > a.index	boundary	
+M106	src/ParHistory.sol	193	el, dt	dt, el	arithmetic	
+M107	src/ParHistory.sol	202	- 10_000	- 9_999	constant	
+M108	src/ParHistory.sol	213	==	!=	comparison	
+M109	src/ParHistory.sol	224	b.feeGrowth1X128 - a.feeGrowth1X128	b.feeGrowth1X128	arithmetic	
+M110	src/ParHistory.sol	234	t < checkpointAt(id, 0).timestamp	t <= checkpointAt(id, 0).timestamp	boundary	
+M111	src/ParHistory.sol	239	<= t	< t	boundary	
+M112	src/ParHistory.sol	256	2 * uint256(s1)	uint256(s1)	arithmetic	
+M113	src/ParHistory.sol	261	fees < maxFees	fees > maxFees	comparison	
+M114	src/ParHistory.sol	260	365 days	364 days	constant	
+M115	src/BackedCurator.sol	182	mulDiv	mulDivRoundingUp	rounding	
+M116	src/BackedCurator.sol	181	bv == 0	bv == 1	boundary	
+M117	src/BackedCurator.sol	189	totalBacked += amount;	<EMPTY>	skip assignment	
+M118	src/BackedCurator.sol	209	||	&&	logic	
+M119	src/BackedCurator.sol	210	mulDiv	mulDivRoundingUp	rounding	
+M120	src/BackedCurator.sol	211	carryUnits -= units;	<EMPTY>	skip assignment	
+M121	src/BackedCurator.sol	212	carryShares -= shares;	<EMPTY>	skip assignment	
+M122	src/BackedCurator.sol	224	acc - paidAcc[account]	acc	arithmetic	
+M123	src/BackedCurator.sol	225	operatorUnits + opU	operatorUnits	arithmetic	
+M124	src/BackedCurator.sol	248	- shBefore	<EMPTY>	arithmetic	
+M125	src/BackedCurator.sol	260	mulDiv	mulDivRoundingUp	rounding	
+M126	src/BackedCurator.sol	261	mulDiv	mulDivRoundingUp	rounding	
+M127	src/BackedCurator.sol	262	returnedTokens -= tokOut;	<EMPTY>	skip assignment	
+M128	src/BackedCurator.sol	375	!=	==	comparison	
+M129	src/BackedCurator.sol	381	||	&&	logic	
+M130	src/BackedCurator.sol	419	- returnedShares	<EMPTY>	arithmetic	
+M131	src/BackedCurator.sol	421	<=	<	boundary	
+M132	src/BackedCurator.sol	423	FullMath.mulDiv(d, carryUnits, last)	d	arithmetic	
+M133	src/BackedCurator.sol	428	mulDiv	mulDivRoundingUp	rounding	
+M134	src/BackedCurator.sol	430	u - opU	u	arithmetic	
+M135	src/BackedCurator.sol	436	acc - paidAcc[account]	acc	arithmetic	
+M136	src/BackedCurator.sol	437	paidAcc[account] = acc;	<EMPTY>	skip assignment	
+M137	src/BackedCurator.sol	144	<=	<	boundary	
+M138	src/BackedCurator.sol	327	||	&&	logic	
+M139	src/BackedCurator.sol	314	accPerToken += FullMath.mulDiv(operatorUnits, PREC, totalSupply);	<EMPTY>	skip assignment	
+M140	src/BackedCurator.sol	340	returnedTokens + 	<EMPTY>	arithmetic	
+M141	src/BackedCurator.sol	414	accPerToken += FullMath.mulDiv(bU, PREC, totalSupply);	<EMPTY>	skip assignment	
+M142	src/HurdleHook.sol	32	60	30	constant	
+M143	src/HurdleHook.sol	35	30 minutes	20 minutes	constant	
+M144	src/HurdleHook.sol	38	10 minutes	5 minutes	constant	
+M145	src/HurdleHook.sol	25	= 32;	= 16;	constant	
+M146	src/HurdleHook.sol	122	>	>=	boundary	
+M147	src/HurdleHook.sol	146	<=	<	boundary	
+M148	src/HurdleHook.sol	147	oracle.blockOpenTick = tick;	<EMPTY>	skip assignment	
+M149	src/HurdleHook.sol	149	_blockOpenFeeGrowth[id] = FeeGrowth({global0X128: fg0, global1X128: fg1});	<EMPTY>	skip assignment	
+M150	src/HurdleHook.sol	153	+=	-=	sign	
+M151	src/HurdleHook.sol	153	timestamp - lastTimestamp	timestamp	arithmetic	
+M152	src/HurdleHook.sol	158	<	<=	boundary	
+M153	src/HurdleHook.sol	167	<	<=	boundary	
+M154	src/HurdleHook.sol	182	if (secondsAgo == 0) revert InvalidTwapWindow();	<EMPTY>	remove guard	
+M155	src/HurdleHook.sol	191	<	<=	boundary	
+M156	src/HurdleHook.sol	209	meanTick--;	<EMPTY>	skip assignment	
+M157	src/HurdleHook.sol	209	delta < 0	delta > 0	comparison	
+M158	src/HurdleHook.sol	224	>=	>	boundary	
+M159	src/HurdleHook.sol	236	>=	>	boundary	
+M160	src/HurdleHook.sol	237	afterObs.timestamp - before.timestamp	afterObs.timestamp	arithmetic	
+M161	src/HurdleHook.sol	291	<	<=	boundary	
+M162	src/HurdleHook.sol	292	available < TWAP_WINDOW ? available : TWAP_WINDOW	TWAP_WINDOW	skip shortening	
+M163	src/HurdleHook.sol	300	==	!=	comparison	
+M164	src/HurdleHook.sol	308	==	!=	comparison	
+M165	src/HurdleHook.sol	137	revert DonationsDisabled();	return IHooks.beforeDonate.selector;	remove guard	
+M166	src/HurdleHook.sol	238	afterObs.tickCumulative - before.tickCumulative	afterObs.tickCumulative	arithmetic	
