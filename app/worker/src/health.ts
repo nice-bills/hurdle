@@ -8,16 +8,22 @@ import { state } from "./state.js";
 import type { Db } from "./db.js";
 import { makeDrip } from "./drip.js";
 import { makeClientLog } from "./clientlog.js";
+import { makeNames } from "./names.js";
 
 export function startHealth(db?: Db) {
   const drip = db ? makeDrip(db) : null;
   const clog = db ? makeClientLog(db) : null;
+  const names = db ? makeNames(db) : null;
   const server = createServer((req, res) => {
     if (drip && (req.url === "/drip" || req.url === "/drip/")) {
       void drip(req, res);
       return;
     }
     const p = (req.url ?? "").split("?")[0].replace(/\/$/, "");
+    if (names && (p === "/name" || p === "/names")) {
+      void names(req, res);
+      return;
+    }
     if (clog && (p === "/log" || p === "/logs")) {
       void clog(req, res);
       return;

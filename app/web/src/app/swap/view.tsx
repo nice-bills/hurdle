@@ -11,7 +11,7 @@ import { fmtNum, fmtToken } from "@/lib/format";
 import { usdPerEthFromSqrt, usdPerEthFromTick } from "@/lib/math";
 import { TxStatus, useTx } from "@/lib/tx";
 import { ParChart } from "@/components/par-chart";
-import { Note, Panel, Skeleton, SourceBadge, btn } from "@/components/ui";
+import { Disclosure, Note, Panel, Skeleton, btn } from "@/components/ui";
 import { IconSwap } from "@/components/icons";
 
 const DEV = 50; // the deployed vaults' maxTickDeviation
@@ -29,16 +29,17 @@ export function SwapView() {
   return (
     <div className="pt-8 sm:pt-10">
       <h1 className="text-[clamp(2rem,4vw,2.6rem)] font-medium leading-tight tracking-[-0.04em]">Swap</h1>
-      <p className="mt-2 max-w-[62ch] text-[15.5px] text-ink-2">
-        Trade on the hooked mUSDC/mWETH pool to move the price and generate fees. Vault NAV and par are valued at the hook&apos;s TWAP,
-        so a swap moves spot at once and the TWAP over the next minutes.
-      </p>
       <div className="mt-6 grid gap-2.5 lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-6">
         <SwapForm pool={pool ?? null} />
         <div className="min-w-0 space-y-2.5">
-          <Panel title="Spot vs TWAP" aside={pool ? <SourceBadge source={pool.source as "db" | "rpc"} head={pool.head} /> : null}>
+          <Panel title="Spot vs TWAP">
             {pool ? <PriceGrid pool={pool} /> : <Skeleton className="h-28" />}
-            {pool && <DeviationRuler spot={pool.tick} twap={pool.twap10Tick} reference={pool.referenceTick} />}
+            {pool && (
+              <Disclosure label="Advanced" className="mt-3">
+                <DeviationRuler spot={pool.tick} twap={pool.twap10Tick} reference={pool.referenceTick} />
+                <p className="num px-1 text-[12px] text-ink-2">Ticks: spot {pool.tick} · block open {pool.referenceTick ?? "n/a"} · TWAP 10 min {pool.twap10Tick ?? "n/a"} · 30 min {pool.twapTick ?? "n/a"}</p>
+              </Disclosure>
+            )}
           </Panel>
           <Panel title="Price history" aside={<span className="text-[12.5px] text-ink-2">USDC per ETH</span>}>
             <History pool={pool ?? null} samples={samples} />
@@ -62,7 +63,6 @@ function PriceGrid({ pool }: { pool: NonNullable<ReturnType<typeof usePool>["dat
         <div key={c.k} className="min-w-0 rounded-2xl bg-bg-2 px-3.5 py-3">
           <dt className="text-[12px] text-ink-2">{c.k}</dt>
           <dd className={`num mt-0.5 font-medium tracking-[-0.02em] ${c.strong ? "text-[20px]" : "text-[17px]"}`}>{c.tick != null ? `$${fmtNum(usdPerEthFromTick(c.tick), 2)}` : "n/a"}</dd>
-          <dd className="num text-[11.5px] text-ink-2">{c.tick != null ? `tick ${c.tick}` : "needs 10 min history"}</dd>
         </div>
       ))}
     </dl>
@@ -77,7 +77,7 @@ function DeviationRuler({ spot, twap, reference }: { spot: number; twap: number 
   const d = spot - twap;
   const ok = Math.abs(d) <= DEV && (reference == null || Math.abs(spot - reference) <= DEV);
   return (
-    <div className="mt-5">
+    <div>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
         <span className="font-semibold">Spot − TWAP: <span className="num">{d > 0 ? "+" : ""}{d} ticks</span></span>
         <span className={ok ? "text-good" : "text-bad"}>{ok ? `within ±${DEV}: deposits and rebalances pass` : `outside ±${DEV}: vaults refuse PriceDeviation`}</span>
@@ -186,13 +186,9 @@ function SwapForm({ pool }: { pool: ReturnType<typeof usePool>["data"] | null })
       <div className="rounded-2xl bg-bg-2 p-4">
         <div className="text-[13px] text-ink-2">You receive (estimate)</div>
         <div className="num mt-1 text-[24px] font-medium tracking-[-0.03em]">{est ? `${fmtNum(est.out / 10 ** tout.decimals, tout.decimals === 6 ? 2 : 5)} ${tout.symbol}` : `– ${tout.symbol}`}</div>
-        {est && (
-          <div className="num mt-1 text-[12.5px] text-ink-2">
-            ETH ${fmtNum(pool!.price, 2)} → ${fmtNum(est.after, 2)} ({est.impact >= 0 ? "+" : "−"}{Math.abs(est.impact * 100).toFixed(2)}%) · 0.05% fee
-          </div>
-        )}
+
       </div>
-      {est && Math.abs(est.impact) > 0.02 && <Note tone="warn">This moves the price by more than 2%: spot will leave the ±{DEV}-tick band around the TWAP and vault deposits and rebalances will refuse until it recovers.</Note>}
+      {est && Math.abs(est.impact) > 0.02 && <Note tone="warn">This moves the price over 2%. Vault deposits and rebalances pause until it recovers.</Note>}
       {!address ? (
         <ConnectButton label="Connect to swap" showBalance={false} />
       ) : (
@@ -226,7 +222,15 @@ function SwapForm({ pool }: { pool: ReturnType<typeof usePool>["data"] | null })
         </div>
       )}
       <TxStatus state={tx.state} />
-      <p className="px-1 text-[12px] leading-relaxed text-ink-2">Exact-input swap through the pool&apos;s PoolSwapTest router (fee 0.05%, tick spacing 10). Mock tokens on testnet.</p>
+      {est && (
+        <Disclosure className="px-1">
+          <div className="rows rounded-2xl bg-bg-2 px-3 text-[13px]">
+            <div className="num flex justify-between py-1.5"><span className="text-ink-2">ETH price after</span><span>${fmtNum(pool!.price, 2)} → ${fmtNum(est.after, 2)}</span></div>
+            <div className="num flex justify-between py-1.5"><span className="text-ink-2">Price impact</span><span>{est.impact >= 0 ? "+" : "−"}{Math.abs(est.impact * 100).toFixed(2)}%</span></div>
+            <div className="num flex justify-between py-1.5"><span className="text-ink-2">Fee</span><span>0.05%</span></div>
+          </div>
+        </Disclosure>
+      )}
     </div>
   );
 }

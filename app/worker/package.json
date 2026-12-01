@@ -9,8 +9,8 @@
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "dry": "tsx src/dry.ts",
-    "test": "tsx test/unit.ts && tsx test/e2e.ts",
-    "test:unit": "tsx test/unit.ts",
+    "test": "tsx test/unit.ts && tsx test/names.ts && tsx test/e2e.ts",
+    "test:unit": "tsx test/unit.ts && tsx test/names.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

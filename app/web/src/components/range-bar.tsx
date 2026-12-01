@@ -67,7 +67,6 @@ export function RangeBar({ lo, hi, tick, twapTick, preview, liquidity, wethIs0 }
         ) : (
           <>
             <span className="num"><span className="text-ink-2">Range </span><b className="font-semibold">${fmtNum(pLo, 0)} – ${fmtNum(pHi, 0)}</b></span>
-            <span className="num text-ink-2">ticks {lo} → {hi}</span>
             <span className={inRange ? "text-good" : "text-bad"}>{inRange ? "In range, earning fees" : "Out of range, not earning"}</span>
           </>
         )}

@@ -14,7 +14,8 @@ import { depositStatus } from "@/lib/deposit-status";
 import { fmtBond, markPrice } from "@/lib/unit";
 import { epochInfo } from "./vault-list";
 import { RangeBar } from "./range-bar";
-import { Note, Segmented, btn, inputCls, useNow } from "./ui";
+import { Disclosure, Note, Segmented, btn, inputCls, useNow } from "./ui";
+import { VaultNameField } from "./vault-name-field";
 import { Countdown } from "./motion";
 
 type Tab = "deposit" | "withdraw" | "settle" | "curator";
@@ -112,10 +113,10 @@ function ConnectPrompt({ tab, vault, pool }: { tab: Tab; vault: VaultSummary; po
   const now = useNow(1000);
   const e = epochInfo(vault, now);
   const text: Record<Tab, string> = {
-    deposit: "Connect a wallet to mint test tokens and deposit. Deposits are in kind (mUSDC + mWETH) in the first 5 minutes of an epoch.",
-    withdraw: "Connect to see your shares and withdraw. Withdrawals are never blocked.",
-    settle: e.due ? "This epoch is over: anyone can settle it now and earn 5% of the carry." : `Next settlement in ${fmtDuration(e.left)}. Anyone can call it.`,
-    curator: "Connect the curator's wallet to post bond and rebalance.",
+    deposit: "Connect a wallet to deposit.",
+    withdraw: "Connect a wallet to withdraw.",
+    settle: e.due ? "This epoch is over. Anyone can settle it and earn 5% of the carry." : `Next settlement in ${fmtDuration(e.left)}.`,
+    curator: "Connect the curator's wallet.",
   };
   const dep = tab === "deposit" ? depositStatus(vault, now, pool ? markPrice(pool) : 0) : null;
   return (
@@ -152,11 +153,7 @@ function Faucet() {
   const { address } = useAccount();
   const tx = useTx("faucet");
   return (
-    <div className="rounded-2xl bg-bg-2 p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-[13px] font-semibold">Test token faucet</span>
-        <span className="text-[12px] text-ink-2">mock tokens, free</span>
-      </div>
+    <div>
       <div className="flex flex-wrap gap-2">
         <button className={btn.ghost} disabled={tx.busy || !address} onClick={() => tx.run("Mint 10,000 mUSDC", { address: ADDR.usdc, abi: erc20Abi, functionName: "mint", args: [address!, 10_000n * 10n ** 6n] })}>
           Mint 10,000 mUSDC
@@ -195,56 +192,49 @@ function DepositPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState })
   const roomShares = nav > 0n && capNav > nav ? ((capNav - nav) * supply) / nav : 0n;
 
   const status = depositStatus(vault, now, markPrice(pool));
-  const reasons: string[] = [];
-  if (supply === 0n) reasons.push("The curator has not made the first deposit yet.");
-  if (vault.status !== "FROZEN" && !vault.fired && shares && roomShares < shares) reasons.push(`Over capacity: this vault can take about ${fmtBond(roomShares)} more shares until the curator posts more bond.`);
-  const blocking = [...reasons, ...(status?.blocked ? [status.text] : [])];
+  // capacity only matters once the vault has started and the amount is over it
+  const overCap = supply > 0n && vault.status !== "FROZEN" && !vault.fired && shares != null && roomShares < shares;
+  const blocked = Boolean(status?.blocked) || overCap;
   const need0 = q ? q[0] > w.bal0 : false, need1 = q ? q[1] > w.bal1 : false;
   const approve0 = q ? w.allow0 < max0 : false, approve1 = q ? w.allow1 < max1 : false;
 
+  // one button: approve what is missing, then deposit; the card shows "Approving 1/2…" then "Depositing…"
+  const deposit = async () => {
+    const approvals = [approve0 && TOKENS.token0.address, approve1 && TOKENS.token1.address].filter(Boolean) as Address[];
+    for (let i = 0; i < approvals.length; i++) {
+      const rc = await tx.run(approvals.length > 1 ? `Approving ${i + 1}/${approvals.length}…` : "Approving…", { address: approvals[i], abi: erc20Abi, functionName: "approve", args: [vault.address as Address, maxUint256] });
+      if (!rc) return void w.refetch();
+    }
+    const rc = await tx.run("Depositing…", { address: vault.address as Address, abi: vaultAbi, functionName: "deposit", args: [shares!, max0, max1], value: native ? max0 : undefined });
+    if (rc) setAmt("");
+    w.refetch();
+  };
+
   return (
     <div className="space-y-4">
-      {status && <Note tone={status.tone}>{status.text}</Note>}
-      <div className={`flex items-center justify-between rounded-2xl px-3.5 py-2.5 text-[13px] ${e.windowOpen ? "bg-good-soft" : "bg-bg-2"}`}>
-        <span className="font-semibold">{e.windowOpen ? "Deposit window open" : "Deposit window closed"}</span>
-        <span className="num text-ink-2">{e.windowOpen ? (e.due ? "epoch over: your deposit settles it first" : `${fmtDuration(e.windowLeft)} left`) : `opens in ${fmtDuration(e.left)}`}</span>
-      </div>
-      <Field id="dep-amt" label="Shares to buy" hint={<button type="button" className="underline-offset-2 hover:underline" onClick={() => setAmt(formatUnits(roomShares > 0n && roomShares < ONE_SHARE ? roomShares : SUGGEST_SHARES, BOND.decimals))}>use {roomShares > 0n && roomShares < ONE_SHARE ? "max capacity" : formatUnits(SUGGEST_SHARES, BOND.decimals)}</button>}>
+      {status?.blocked && <Note tone={status.tone}>{status.text}</Note>}
+      <Field id="dep-amt" label="Shares" hint={supply > 0n ? <button type="button" className="underline-offset-2 hover:underline" onClick={() => setAmt(formatUnits(roomShares > 0n && roomShares < ONE_SHARE ? roomShares : SUGGEST_SHARES, BOND.decimals))}>use {roomShares > 0n && roomShares < ONE_SHARE ? "max" : formatUnits(SUGGEST_SHARES, BOND.decimals)}</button> : undefined}>
         <input id="dep-amt" inputMode="decimal" placeholder={formatUnits(SUGGEST_SHARES, BOND.decimals)} className={inputCls} value={amt} onChange={(x) => setAmt(x.target.value.replace(/[^0-9.]/g, ""))} />
       </Field>
       <div className="rows rounded-2xl bg-bg-2 px-3">
-        <Row k="Value at NAV" v={shares ? `${fmtUsd(bondToUsd(valueWei, markPrice(pool)))} · ${fmtBond(valueWei)} ${BOND.symbol}` : "–"} />
-        <Row k="You pay (quote)" v={q ? pairStr(q[0], q[1], " + ", t0) : quote.isFetching ? "quoting…" : "–"} />
-        <Row k="Max with 1% slack" v={q ? `${fmtToken(max0, t0.decimals)} + ${fmtToken(max1, TOKENS.token1.decimals)}` : "–"} />
-        <Row k="Your balances" v={pairStr(w.bal0, w.bal1, " · ", t0)} />
+        <Row k="You pay" v={q ? pairStr(q[0], q[1], " + ", t0) : quote.isFetching ? "quoting…" : "–"} />
+        <Row k="Balance" v={pairStr(w.bal0, w.bal1, " · ", t0)} />
       </div>
-      {reasons.filter((r) => r !== status?.text && !/first deposit yet/.test(r)).map((r) => <Note key={r} tone="warn">{r}</Note>)}
-      {(need0 || need1) && <Note tone="info">You need more {need0 && need1 ? `${t0.symbol} and ${TOKENS.token1.symbol}` : need0 ? t0.symbol : TOKENS.token1.symbol}{native && need0 ? " (get Unichain Sepolia ETH from a faucet)" : ": mint some below"}.</Note>}
-      <div className="flex flex-col gap-2">
-        {approve0 && (
-          <button className={btn.ghost} disabled={tx.busy} onClick={() => tx.run(`Approve ${TOKENS.token0.symbol}`, { address: TOKENS.token0.address, abi: erc20Abi, functionName: "approve", args: [vault.address as Address, maxUint256] })}>
-            1 · Approve {TOKENS.token0.symbol}
-          </button>
-        )}
-        {approve1 && (
-          <button className={btn.ghost} disabled={tx.busy} onClick={() => tx.run(`Approve ${TOKENS.token1.symbol}`, { address: TOKENS.token1.address, abi: erc20Abi, functionName: "approve", args: [vault.address as Address, maxUint256] })}>
-            {approve0 ? "2" : "1"} · Approve {TOKENS.token1.symbol}
-          </button>
-        )}
-        <button
-          className={btn.primary}
-          disabled={tx.busy || !shares || !q || blocking.length > 0 || need0 || need1 || approve0 || approve1}
-          onClick={async () => {
-            const rc = await tx.run("Deposit", { address: vault.address as Address, abi: vaultAbi, functionName: "deposit", args: [shares!, max0, max1], value: native ? max0 : undefined });
-            if (rc) setAmt("");
-            w.refetch();
-          }}
-        >
-          {!shares ? "Enter shares" : blocking.length ? "Deposit unavailable" : approve0 || approve1 ? "Approve first" : "Deposit"}
-        </button>
-      </div>
+      {overCap && <Note tone="warn">Too big: the vault has room for about {fmtBond(roomShares)} more shares right now.</Note>}
+      {(need0 || need1) && <Note tone="info">Not enough {need0 && need1 ? `${t0.symbol} and ${TOKENS.token1.symbol}` : need0 ? t0.symbol : TOKENS.token1.symbol}.{native && need0 ? " Get Unichain Sepolia ETH from a faucet." : ""}</Note>}
+      {(need0 || need1) && !(native && need0 && !need1) && <Faucet />}
+      <button className={btn.primary + " w-full"} disabled={tx.busy || !shares || !q || blocked || need0 || need1} onClick={deposit}>
+        {!shares ? "Enter shares" : blocked ? "Deposit unavailable" : "Deposit"}
+      </button>
       <TxStatus state={tx.state} />
-      <Faucet />
+      <Disclosure>
+        <div className="rows rounded-2xl bg-bg-2 px-3">
+          <Row k="Value at NAV" v={shares ? `${fmtUsd(bondToUsd(valueWei, markPrice(pool)))} · ${fmtBond(valueWei)} ${BOND.symbol}` : "–"} />
+          <Row k="Max with 1% slack" v={q ? `${fmtToken(max0, t0.decimals)} + ${fmtToken(max1, TOKENS.token1.decimals)}` : "–"} />
+          <Row k="Deposit window" v={e.windowOpen ? (e.due ? "open (settles first)" : `${fmtDuration(e.windowLeft)} left`) : `opens in ${fmtDuration(e.left)}`} />
+        </div>
+        {!(need0 || need1) && <Faucet />}
+      </Disclosure>
     </div>
   );
 }
@@ -266,21 +256,13 @@ function WithdrawPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState }
   const tooMuch = shares != null && shares > w.shares;
   return (
     <div className="space-y-4">
-      <div className="rows rounded-2xl bg-bg-2 px-3">
-        <Row k="Your shares" v={fmtBond(w.shares)} />
-        <Row k="Share of vault" v={supply > 0n ? `${(Number((w.shares * 1_000_000n) / supply) / 10_000).toFixed(2)}%` : "–"} />
-        <Row k="Value at NAV" v={`${fmtUsd(bondToUsd(myValue, markPrice(pool)))} · ${fmtBond(myValue)} ${BOND.symbol}`} />
-      </div>
-      <Field id="wd-amt" label="Shares to redeem" hint={<button type="button" className="hover:underline" onClick={() => setAmt(formatUnits(w.shares, BOND.decimals))}>max</button>}>
+      <Field id="wd-amt" label="Shares" hint={<button type="button" className="hover:underline" onClick={() => setAmt(formatUnits(w.shares, BOND.decimals))}>max</button>}>
         <input id="wd-amt" inputMode="decimal" placeholder="0.0" className={inputCls} value={amt} onChange={(x) => setAmt(x.target.value.replace(/[^0-9.]/g, ""))} />
       </Field>
       <div className="rows rounded-2xl bg-bg-2 px-3">
-        <Row k="You receive (approx.)" v={q ? pairStr(q[0], q[1], " + ", isNativeVaultPool(vault.poolId) ? ETH_TOKEN : TOKENS.token0) : "–"} />
+        <Row k="You receive" v={q ? pairStr(q[0], q[1], " + ", isNativeVaultPool(vault.poolId) ? ETH_TOKEN : TOKENS.token0) : "–"} />
+        <Row k="Your shares" v={`${fmtBond(w.shares)} · ${fmtUsd(bondToUsd(myValue, markPrice(pool)))}`} />
       </div>
-      <Note tone="info">
-        Paid out in kind, never blocked. Leaving mid-epoch forgoes this epoch&apos;s par guarantee; if the vault is ahead of par,
-        your shares first pay their part of the pending bond refill and carry.
-      </Note>
       {tooMuch && <Note tone="warn">You only have {fmtBond(w.shares)} shares.</Note>}
       <button
         className={btn.primary + " w-full"}
@@ -294,6 +276,13 @@ function WithdrawPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState }
         {!shares ? "Enter shares" : "Withdraw"}
       </button>
       <TxStatus state={tx.state} />
+      <Disclosure>
+        <div className="rows rounded-2xl bg-bg-2 px-3">
+          <Row k="Share of vault" v={supply > 0n ? `${(Number((w.shares * 1_000_000n) / supply) / 10_000).toFixed(2)}%` : "–"} />
+          <Row k="Value at NAV" v={`${fmtBond(myValue)} ${BOND.symbol}`} />
+        </div>
+        <p className="px-1 text-[12.5px] leading-relaxed text-ink-2">Paid in kind, never blocked. Leaving mid-epoch gives up this epoch&apos;s par guarantee.</p>
+      </Disclosure>
     </div>
   );
 }
@@ -308,25 +297,26 @@ function SettlePanel({ vault }: { vault: VaultSummary }) {
       <div className="rounded-2xl bg-bg-2 p-4 text-center">
         <div className="text-[12.5px] text-ink-2">{e.due ? "Epoch ended" : "Epoch ends in"}</div>
         <div className={`tnum mt-1 text-[28px] font-semibold tracking-tight ${e.due ? "text-you" : ""}`}>{e.due ? "Settle now" : <Countdown sec={e.left} />}</div>
-        <div className="num mt-1 text-[12px] text-ink-2">epoch {fmtDuration(vault.epochSeconds)} · started {new Date(vault.epochStart * 1000).toISOString().slice(11, 16)} UTC</div>
       </div>
-      <p className="text-[13.5px] leading-relaxed text-ink-2">
-        <b className="font-semibold text-ink">settle()</b> is permissionless. It compares NAV with par: below par the bond pays depositors, above par the
-        bond refills and the curator earns carry. If you are not the curator and the vault beat par, you receive{" "}
-        <b className="font-semibold text-ink">{SETTLER_BOUNTY_BPS / 100}% of the carry</b> as shares (minted from the curator&apos;s cut, never from depositors).
-      </p>
       <button className={btn.primary + " w-full"} disabled={tx.busy || !e.due} onClick={() => tx.run("Settle", { address: vault.address as Address, abi: vaultAbi, functionName: "settle", args: [] })}>
         {e.due ? "Settle epoch" : `Settle opens in ${fmtDuration(e.left)}`}
       </button>
       {needsPark && (
         <div className="space-y-2 border-t border-line pt-4">
-          <p className="text-[13.5px] text-ink-2">This fired vault is not fully parked yet. Anyone can finish moving it to full range (same price checks as a rebalance).</p>
+          <p className="text-[13.5px] text-ink-2">This fired vault is not fully parked yet. Anyone can finish it.</p>
           <button className={btn.ghost + " w-full"} disabled={tx.busy} onClick={() => tx.run("Finish parking", { address: vault.address as Address, abi: vaultAbi, functionName: "rebalance", args: [0, 0] })}>
             Finish parking
           </button>
         </div>
       )}
       <TxStatus state={tx.state} />
+      <Disclosure label="How settle works">
+      <p className="px-1 text-[13px] leading-relaxed text-ink-2">
+        <b className="font-semibold text-ink">settle()</b> is permissionless. It compares NAV with par: below par the bond pays depositors, above par the
+        bond refills and the curator earns carry. If you are not the curator and the vault beat par, you receive{" "}
+        <b className="font-semibold text-ink">{SETTLER_BOUNTY_BPS / 100}% of the carry</b> as shares (minted from the curator&apos;s cut, never from depositors).
+      </p>
+      </Disclosure>
     </div>
   );
 }
@@ -349,7 +339,7 @@ export function GateStatus({ vault, pool }: { vault: VaultSummary; pool: PoolSta
     <div className="rounded-2xl bg-bg-2 p-3">
       <div className="mb-2 flex items-center justify-between text-[13px]">
         <span className="font-semibold">TWAP gate</span>
-        <span className={g.ok ? "text-good" : "text-bad"}>{g.ok ? "passing: rebalance allowed" : "failing: rebalance would revert PriceDeviation"}</span>
+        <span className={g.ok ? "text-good" : "text-bad"}>{g.ok ? "passing" : "failing (PriceDeviation)"}</span>
       </div>
       <ul className="space-y-1 text-[12.5px]">
         {g.checks.map((c) => (
@@ -379,7 +369,7 @@ export function rangeForPreset(w: number | null, tick: number, spacing: number =
   return { lo: alignTick(Math.min(t1, t2), spacing, "floor"), hi: alignTick(Math.max(t1, t2), spacing, "ceil") };
 }
 
-export function RebalanceForm({ vault, pool, onDone }: { vault: VaultSummary; pool: PoolState; onDone?: () => void }) {
+export function RebalanceForm({ vault, pool, onDone, deployLabel = "Rebalance" }: { vault: VaultSummary; pool: PoolState; onDone?: () => void; deployLabel?: string }) {
   const tx = useTx("rebalance");
   const spacing = 10;
   const [preset, setPreset] = useState<string>("10");
@@ -396,9 +386,9 @@ export function RebalanceForm({ vault, pool, onDone }: { vault: VaultSummary; po
   const g = gate(vault, pool);
   const left = MAX_REBALANCES - vault.rebalancesThisEpoch;
   const blockers: string[] = [];
-  if (!vault.fired && vault.status === "FROZEN") blockers.push("Bond below floor: post bond first (BondBelowFloor).");
-  if (!vault.fired && left <= 0) blockers.push("All 4 rebalances used this epoch (TooManyRebalances).");
-  if (BigInt(vault.totalSupply || "0") === 0n) blockers.push("No deposits yet: make the first deposit before ranging.");
+  if (!vault.fired && vault.status === "FROZEN") blockers.push("Post bond first: it is below the floor.");
+  if (!vault.fired && left <= 0) blockers.push("All 4 rebalances are used this epoch.");
+  if (BigInt(vault.totalSupply || "0") === 0n) blockers.push("Make the first deposit first.");
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-1.5">
@@ -422,13 +412,9 @@ export function RebalanceForm({ vault, pool, onDone }: { vault: VaultSummary; po
         </div>
       )}
       <RangeBar lo={vault.lo} hi={vault.hi} tick={pool.tick} twapTick={pool.twap10Tick} preview={range} liquidity={vault.liquidity} wethIs0={pool.wethIs0} />
-      {range && <p className="num text-[12.5px] text-ink-2">New range: ticks {range.lo} → {range.hi} (aligned to spacing {spacing}) · ${Math.min(usdPerEthFromTick(range.lo), usdPerEthFromTick(range.hi)).toFixed(0)} – ${Math.max(usdPerEthFromTick(range.lo), usdPerEthFromTick(range.hi)).toFixed(0)}</p>}
-      <GateStatus vault={vault} pool={pool} />
-      <label className="flex items-start gap-2 text-[13px]">
-        <input type="checkbox" checked={guard} onChange={(e) => setGuard(e.target.checked)} className="mt-0.5 accent-[var(--bar)]" />
-        <span>Revert if more than 2% of NAV stays idle (front-run guard; keeps the rebalance slot)</span>
-      </label>
+      {range && <p className="num text-[13px] text-ink-2">New range ${Math.min(usdPerEthFromTick(range.lo), usdPerEthFromTick(range.hi)).toFixed(0)} – ${Math.max(usdPerEthFromTick(range.lo), usdPerEthFromTick(range.hi)).toFixed(0)}</p>}
       {blockers.map((b) => <Note key={b} tone="warn">{b}</Note>)}
+      {!blockers.length && !g.ok && <Note tone="warn">The price moved too fast: a rebalance now would revert. Try again in a few minutes.</Note>}
       <button
         className={btn.primary + " w-full"}
         disabled={tx.busy || !range || blockers.length > 0}
@@ -442,9 +428,17 @@ export function RebalanceForm({ vault, pool, onDone }: { vault: VaultSummary; po
           if (rc) onDone?.();
         }}
       >
-        {g.ok ? "Rebalance" : "Rebalance (gate failing, will revert)"} <span className="num text-[13px] font-normal opacity-70">{left}/{MAX_REBALANCES} left</span>
+        {deployLabel}
       </button>
       <TxStatus state={tx.state} />
+      <Disclosure label="Advanced">
+        {range && <p className="num px-1 text-[12.5px] text-ink-2">Ticks {range.lo} → {range.hi} (spacing {spacing}) · {left} of {MAX_REBALANCES} rebalances left this epoch</p>}
+        <GateStatus vault={vault} pool={pool} />
+        <label className="flex items-start gap-2 px-1 text-[13px]">
+          <input type="checkbox" checked={guard} onChange={(e) => setGuard(e.target.checked)} className="mt-0.5 accent-[var(--bar)]" />
+          <span>Revert if more than 2% of NAV stays idle (front-run guard)</span>
+        </label>
+      </Disclosure>
     </div>
   );
 }
@@ -459,27 +453,42 @@ export function PostBondForm({ vault, onDone }: { vault: VaultSummary; onDone?: 
   const [amt, setAmt] = useState("");
   const v = parseAmt(amt, BOND.decimals);
   const needApprove = v != null && w.allow1 < v;
+  const post = async () => {
+    if (needApprove) {
+      const ok = await tx.run("Approving…", { address: BOND.address, abi: erc20Abi, functionName: "approve", args: [vault.address as Address, maxUint256] });
+      if (!ok) return void w.refetch();
+    }
+    const rc = await tx.run("Posting bond…", { address: vault.address as Address, abi: vaultAbi, functionName: "postBond", args: [v!] });
+    if (rc) { setAmt(""); onDone?.(); }
+    w.refetch();
+  };
   return (
     <div className="space-y-3">
-      <div className="rows rounded-2xl bg-bg-2 px-3">
-        <Row k="Bond now" v={`${fmtBond(bv)} ${BOND.symbol}`} />
-        <Row k="Floor at current NAV" v={`${fmtBond(toFloor)} ${BOND.symbol}`} />
-        <Row k={`Your ${BOND.symbol}`} v={fmtBond(w.bal1)} />
-      </div>
-      <Field id="bond-amt" label={`Bond to post (${BOND.symbol})`} hint={suggest > 0n ? <button type="button" className="hover:underline" onClick={() => setAmt(formatUnits(suggest, BOND.decimals))}>suggest {fmtBond(suggest)} (1.5× floor)</button> : undefined}>
+      <Field id="bond-amt" label={`Bond (${BOND.symbol})`} hint={suggest > 0n ? <button type="button" className="hover:underline" onClick={() => setAmt(formatUnits(suggest, BOND.decimals))}>use {fmtBond(suggest)}</button> : undefined}>
         <input id="bond-amt" inputMode="decimal" className={inputCls} placeholder={formatUnits(SUGGEST_BOND, BOND.decimals)} value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} />
       </Field>
-      {v != null && v > w.bal1 && <Note tone="warn">Not enough {BOND.symbol}: mint some on the Deposit tab faucet.</Note>}
-      {needApprove ? (
-        <button className={btn.ghost + " w-full"} disabled={tx.busy} onClick={async () => { await tx.run(`Approve ${BOND.symbol}`, { address: BOND.address, abi: erc20Abi, functionName: "approve", args: [vault.address as Address, maxUint256] }); w.refetch(); }}>
-          Approve {BOND.symbol}
-        </button>
-      ) : (
-        <button className={btn.primary + " w-full"} disabled={tx.busy || !v || v > w.bal1 || vault.fired} onClick={async () => { const rc = await tx.run("Post bond", { address: vault.address as Address, abi: vaultAbi, functionName: "postBond", args: [v!] }); if (rc) { setAmt(""); onDone?.(); } w.refetch(); }}>
-          {vault.fired ? "Fired: no bond needed" : "Post bond"}
-        </button>
+      <div className="rows rounded-2xl bg-bg-2 px-3">
+        <Row k="Bond now" v={`${fmtBond(bv)} ${BOND.symbol}`} />
+        <Row k="Balance" v={`${fmtBond(w.bal1)} ${BOND.symbol}`} />
+      </div>
+      {v != null && v > w.bal1 && (
+        <>
+          <Note tone="info">Not enough {BOND.symbol}.</Note>
+          <Faucet />
+        </>
       )}
+      <button className={btn.primary + " w-full"} disabled={tx.busy || !v || v > w.bal1 || vault.fired} onClick={post}>
+        {vault.fired ? "Fired: no bond needed" : "Post bond"}
+      </button>
       <TxStatus state={tx.state} />
+      {nav > 0n && (
+        <Disclosure>
+          <div className="rows rounded-2xl bg-bg-2 px-3">
+            <Row k="Floor at current NAV" v={`${fmtBond(toFloor)} ${BOND.symbol}`} />
+            <Row k="Suggested (1.5× floor)" v={`${fmtBond(suggest)} ${BOND.symbol}`} />
+          </div>
+        </Disclosure>
+      )}
     </div>
   );
 }
@@ -503,7 +512,13 @@ function CuratorPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState })
         </div>
       ) : (
         <>
-          <section>
+          {!vault.builtin && (
+            <section>
+              <h3 className="mb-3 text-[14px] font-semibold">Name</h3>
+              <VaultNameField vault={vault.address} current={vault.label} />
+            </section>
+          )}
+          <section className={vault.builtin ? "" : "border-t border-line pt-5"}>
             <h3 className="mb-3 text-[14px] font-semibold">Post bond</h3>
             <PostBondForm vault={vault} />
           </section>

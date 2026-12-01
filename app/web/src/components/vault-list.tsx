@@ -6,6 +6,7 @@ import { fmtSignedPct, short } from "@/lib/format";
 import { BOND_IS_WETH } from "@/lib/chain";
 import { money, useUnit, type Unit } from "@/lib/unit";
 import type { VaultSummary } from "@/lib/types";
+import { nameOverride, useNameOverrides } from "@/lib/vault-names";
 import { BondMeter, Chip, StatusPill, useNow } from "./ui";
 import { Countdown } from "./motion";
 
@@ -16,8 +17,10 @@ export function epochInfo(v: Pick<VaultSummary, "epochStart" | "epochSeconds" | 
   return { end, due, windowOpen, left: end - now, windowLeft: v.epochStart + DEPOSIT_WINDOW - now };
 }
 
-export function vaultName(v: Pick<VaultSummary, "label" | "address">) {
-  return v.label ?? `Vault ${short(v.address, 3)}`;
+/** Built-in name, else the curator's name (a just-saved one shows before the server catches up), else the address. */
+export function vaultName(v: Pick<VaultSummary, "label" | "address" | "builtin">) {
+  const o = v.builtin ? undefined : nameOverride(v.address);
+  return (o !== undefined ? o : v.label) ?? `Vault ${short(v.address, 3)}`;
 }
 
 /** Depositors and strategy minus par, in points of starting capital, in the chosen unit's basis. */
@@ -46,6 +49,7 @@ export function VaultCard({ v, price, bondIsWeth = BOND_IS_WETH, compact = false
   const { unit } = useUnit();
   const e = epochInfo(v, now);
   const g = vsPar(v, unit);
+  useNameOverrides();
   const name = vaultName(v);
   return (
     <Link
@@ -56,7 +60,7 @@ export function VaultCard({ v, price, bondIsWeth = BOND_IS_WETH, compact = false
         <Monogram name={name} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[15px] font-medium">{name}</div>
-          <div className="truncate text-[12px] text-ink-3">{v.note ? v.note.split(",")[0] : `curator ${short(v.curator)}`}</div>
+          <div className="truncate text-[12px] text-ink-3">{v.note ? v.note.split(",")[0] : name.startsWith("Vault 0x") ? `curator ${short(v.curator)}` : short(v.address)}</div>
         </div>
         <StatusPill status={v.status} size="sm" />
       </div>
@@ -72,14 +76,8 @@ export function VaultCard({ v, price, bondIsWeth = BOND_IS_WETH, compact = false
         </div>
       </div>
 
-      <div className="mt-4 flex justify-between text-[12px]">
-        <span><b className="num font-medium">{v.bondBps != null ? `${(v.bondBps / 100).toFixed(2)}%` : "–"}</b> <span className="text-ink-3">bond of deposits</span></span>
-        <span className="text-ink-2">floor {v.minBondBps / 100}%</span>
-      </div>
-      <div className="mt-1.5"><BondMeter bondBps={v.bondBps} minBondBps={v.minBondBps} compact /></div>
-
       <div className="mt-3.5 flex items-center justify-between gap-2 text-[12px] text-ink-2">
-        <span className="num">{v.totals.settlements ? `${v.totals.beats} of ${v.totals.settlements} hours beat par` : "first settle pending"}</span>
+        <span className="num">{v.bondBps != null ? `bond ${(v.bondBps / 100).toFixed(1)}%` : ""}</span>
         {v.fired ? (
           <Chip>{v.parked ? "Parked passive" : "Parking"}</Chip>
         ) : e.due ? (

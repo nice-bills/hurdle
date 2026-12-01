@@ -1,6 +1,5 @@
-import { BOND, DEPOSIT_WINDOW } from "./chain";
+import { DEPOSIT_WINDOW } from "./chain";
 import { bondToUsd } from "./math";
-import { fmtBond } from "./unit";
 import { fmtDuration, fmtUsd } from "./format";
 import type { VaultSummary } from "./types";
 import { depositBlockers } from "./deposit-rules";
@@ -24,34 +23,23 @@ export function depositStatus(v: VaultSummary, now: number, price: number): Depo
   const blockers = depositBlockers(v, now, DEPOSIT_WINDOW);
   const windowOpen = !blockers.includes("window");
   const toNext = Math.max(0, end - now);
-  const nextWindow = due ? "now (the epoch is over; a deposit settles it first)" : `in ${fmtDuration(toNext)}`;
+  const opens = due ? "now" : `in ${fmtDuration(toNext)}`;
 
-  if (blockers.includes("empty"))
-    return { blocked: true, tone: "warn", text: "Deposits are closed: the curator has not made the first deposit yet." };
+  // one short line, only when something blocks the deposit
+  if (blockers.includes("empty")) return { blocked: true, tone: "info", text: "Opens after the curator's first deposit." };
 
   if (v.fired) {
-    // A fired vault takes deposits only while parked (NotParked otherwise); the deficit and capacity gates are
-    // skipped (it is passive at par, nothing is recouped any more).
-    if (blockers.includes("notParked"))
-      return {
-        blocked: true,
-        tone: "warn",
-        text: "Deposits are closed (NotParked): this fired vault has not finished parking full range, so it has no bond and is not yet at par. Anyone can finish the park (Finish parking); deposits reopen once it is parked.",
-      };
-    const noBond = BigInt(v.bondValue ?? v.bond ?? "0") === 0n;
-    const lead = `Passive vault${noBond ? " (curator fired, bond 0)" : " (curator fired)"}: no bond behind it, deposits are allowed in the deposit window.`;
-    return windowOpen
-      ? { blocked: false, tone: "info", text: `${lead} The window is open now.` }
-      : { blocked: true, tone: "info", text: `${lead} Next window ${nextWindow}.` };
+    // A fired vault takes deposits only while parked (NotParked otherwise); the deficit and capacity gates are skipped.
+    if (blockers.includes("notParked")) return { blocked: true, tone: "warn", text: "Closed until this fired vault finishes parking. Anyone can finish it on the Settle tab." };
+    return windowOpen ? null : { blocked: true, tone: "info", text: `Deposits open ${opens}.` };
   }
 
   const out: string[] = [];
-  if (blockers.includes("window")) out.push(`The deposit window is closed (first ${DEPOSIT_WINDOW / 60} minutes of each epoch); the next one opens ${nextWindow}.`);
-  if (blockers.includes("frozen"))
-    out.push(`Frozen below the bond floor (${((v.bondBps ?? 0) / 100).toFixed(2)}% of NAV vs ${v.minBondBps / 100}%): the curator must post bond first.`);
+  if (blockers.includes("window")) out.push(`Deposits open ${opens}.`);
+  if (blockers.includes("frozen")) out.push("Paused until the curator tops up the bond.");
   if (blockers.includes("deficit")) {
     const d = BigInt(v.deficit);
-    out.push(`DeficitOutstanding: the curator must repay ${fmtBond(d)} ${BOND.symbol} (${fmtUsd(bondToUsd(d, price))}) of bond payout before new deposits.`);
+    out.push(`Paused until the curator repays a ${fmtUsd(bondToUsd(d, price))} bond payout.`);
   }
-  return out.length ? { blocked: true, tone: "warn", text: out.join(" ") } : null;
+  return out.length ? { blocked: true, tone: out.length === 1 && blockers.includes("window") ? "info" : "warn", text: out.join(" ") } : null;
 }

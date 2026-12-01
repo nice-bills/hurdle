@@ -90,9 +90,6 @@ function OverviewScreen() {
           </div>
         ))}
       </dl>
-      <p className="mt-3 px-1 text-[12px] text-ink-3">
-        ETH {data ? `$${fmtNum(markPrice(data.pool), 0)}` : "…"} at the pool TWAP, where vaults are marked. Points are of starting capital.
-      </p>
     </Screen>
   );
 }

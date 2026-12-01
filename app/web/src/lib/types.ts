@@ -47,6 +47,8 @@ export interface VaultTotals {
 export interface VaultSummary {
   address: string;
   label: string | null;
+  /** a built-in demo vault: its name is fixed (a curator name never overrides it) */
+  builtin?: boolean;
   note: string | null;
   curator: string;
   poolId: string;
