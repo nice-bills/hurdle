@@ -18,3 +18,7 @@
 
 ## Logs
 /tmp scratch copy: logs-2050.txt (session 0t3h65)
+
+## Later test 02:16–02:25 UTC (session 44tvl7) — queued, do not push while user tests
+4. Create wizard step 3: approve and deposit are separate taps. The user approved mWETH, saw a green "Confirmed" card and thought the deposit was done. The "Deposit and start the vault" button sat above the card, off screen, so step 4 stayed grey. Fix: one button that chains approve(s) → firstDeposit, and the card title says "Step 1 of 2: approve" etc.
+5. 02:17:05: approve mUSDC hit "MetaMask lost this connection" (stale session cleanup worked). Reconnecting then took about 80 s (02:17:28–02:18:42), with several connecting→disconnected loops. Look at why the connect modal attempts failed (check the WC pairing and the deep-link return).
