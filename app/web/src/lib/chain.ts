@@ -106,9 +106,12 @@ export const V8_FACTORY = V8?.factory as Address | undefined;
 export const V7_FACTORY = (V8?.factory ?? V7?.factory) as Address | undefined;
 /** The v7 factory itself, for isVault lookups of vaults made on it. */
 export const V7_ONLY_FACTORY = V7?.factory as Address | undefined;
-/** BackedCuratorFactory ("Let others back this vault"); absent until deployed. Its vaults come from the v7 factory. */
+/** BackedCuratorFactory ("Let others back this vault"); absent until deployed. Its vaults come from the v8 factory. */
 /** Block the BackedCuratorFactory was deployed at: hBACK logs start no earlier. */
-export const BACKED_START_BLOCK: number = (deployment as { backed?: { startBlock?: number } }).backed?.startBlock ?? 0;
+/** Earliest of the v8 (current) and v7 (`backedV7`) BackedCuratorFactory blocks, so hBACK logs of old backed vaults still count. */
+const BACKED_STARTS = [(deployment as { backed?: { startBlock?: number } }).backed?.startBlock, (deployment as { backedV7?: { startBlock?: number } }).backedV7?.startBlock].filter((n): n is number => typeof n === "number");
+export const BACKED_START_BLOCK: number = BACKED_STARTS.length ? Math.min(...BACKED_STARTS) : 0;
+/** The factory new backed vaults are created on (its BackedCurators create through the v8 vault factory). Old backed vaults (backedV7) are detected by `curator.vault() == vault`, so they need no factory entry. */
 export const BACKED_FACTORY = (deployment as { backed?: { factory?: string } }).backed?.factory as Address | undefined;
 const NATIVE_VAULTS = V7 ? [V7.nativePatientVault, V7.nativeChaserVault].map((a) => a.toLowerCase()) : [];
 /** ETH is currency0 like mWETH in the v6 pool, so the price orientation (wethIs0) is the same. */

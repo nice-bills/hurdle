@@ -70,6 +70,12 @@ export const deployment = {
     "anchorVault": "0xEE56411B152622A2BAdFa1c95Bc41C65f575C4B8"
   },
   "backed": {
+    "factory": "0x3091734b888B41D80781919a6d914a288FaB39ED",
+    "backedCurator": "0x7e7cC19AEe458498FC022518b1F7D8137d5CDED3",
+    "vault": "0x2E2e92cc0902FC092DBf6b7F4db091196Ad1480F",
+    "startBlock": 69297714
+  },
+  "backedV7": {
     "factory": "0x9a2DCf1Ff8ed30c57C54502cAC81c065D2c4a1Da",
     "backedCurator": "0xCf002c396153368760345b5E698b5671d902c373",
     "vault": "0x46E6929b436c1d1f686b24A3673c6B99473dA5E0",

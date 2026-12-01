@@ -6,6 +6,7 @@ import { markPrice } from "@/lib/unit";
 import { VaultList, VaultListSkeleton } from "./vault-list";
 import { Note, Term, btn } from "./ui";
 import { IconArrow } from "./icons";
+import { HeroRace } from "./hero-race";
 
 /** Home: one number (how often curators cleared par), one sentence, two actions, the vault list. */
 export function HomeView() {
@@ -25,6 +26,11 @@ export function HomeView() {
           <Link href="/vaults" className={btn.primary}>Deposit <IconArrow size={16} /></Link>
           <Link href="/create" className={btn.ghost + " h-12"}>Create vault</Link>
         </div>
+      </section>
+
+      <section className="mt-10" aria-labelledby="live-race">
+        <h2 id="live-race" className="text-[17px] font-medium">Live on testnet</h2>
+        <HeroRace embedded />
       </section>
 
       <section className="mt-12" aria-label="Vaults">

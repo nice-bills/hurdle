@@ -242,7 +242,7 @@ export function HeroRace({ embedded = false }: { embedded?: boolean }) {
                 </text>
               )}
               {lastBeat != null && beatAge < 0.9 && !done && (
-                <text x={X(lastBeat)} y={y0 - jumpH(lastBeat) - 12 - beatAge * 10} textAnchor="middle" className="num text-[11.5px] font-semibold" style={{ fill: "var(--good)", opacity: Math.max(0, 1 - beatAge / 0.9), paintOrder: "stroke", stroke: "var(--surface)", strokeWidth: 4 }}>
+                <text x={w - g.l} y={14} textAnchor="end" className="num text-[11.5px] font-semibold" style={{ fill: "var(--good)", opacity: Math.max(0, 1 - beatAge / 0.9), paintOrder: "stroke", stroke: "var(--surface)", strokeWidth: 4 }}>
                   +{(race[lastBeat].vs * 1e4).toFixed(1)} bp
                 </text>
               )}
