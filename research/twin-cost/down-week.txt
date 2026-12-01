@@ -1,0 +1,12 @@
+Patient  166 epochs, start capital 894.3 ETH-equivalent
+   excess over par, summed: 5.670% of capital;  contract take incl. bond refills: 5.529%
+   carry as built (recomputed, matches the contract per epoch): 0.0000% of capital
+   carry with the in-range-only twin:                           0.0000% of capital   (+0.000 bp)
+   epochs where the in-range-only twin is lower than the one built: 24 of 166 (largest 8.73 bp of NAV, mean over all epochs 0.228 bp); epochs where that changes the carry: 0
+   reconstruction check: 1 epochs where the twin from the CSV's fee path differs from the contract's by > 0.1 bp of NAV (max 3.855 bp)
+Chaser   166 epochs, start capital 894.3 ETH-equivalent
+   excess over par, summed: 9.336% of capital;  contract take incl. bond refills: 8.689%
+   carry as built (recomputed, matches the contract per epoch): 0.0000% of capital
+   carry with the in-range-only twin:                           0.0000% of capital   (+0.000 bp)
+   epochs where the in-range-only twin is lower than the one built: 15 of 166 (largest 38.05 bp of NAV, mean over all epochs 0.777 bp); epochs where that changes the carry: 0
+   reconstruction check: 1 epochs where the twin from the CSV's fee path differs from the contract's by > 0.1 bp of NAV (max 17.972 bp)
