@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Liberation Sans, Helvetica, Arial, sans-serif">
+<rect width="1600" height="900" fill="#ffffff"/>
+<text x="80" y="95" font-size="50" font-weight="700" fill="#14171f">After a trial, half of depositors still end below par.</text>
+<text x="80" y="150" font-size="28" fill="#4a5262">Share of depositors who ended below a passive full-range LP ("par") within 7 days</text>
+<text x="80" y="190" font-size="22" fill="#6b7384">Real Uniswap v3 ETH/USDC positions, three 30-day windows. Hurdle with a 5% bond: about 1 in 25.</text>
+<line x1="150" x2="1500" y1="680.0" y2="680.0" stroke="#e3e6ec" stroke-width="2"/>
+<text x="132" y="689.0" font-size="24" text-anchor="end" fill="#6b7384">0%</text>
+<line x1="150" x2="1500" y1="557.1" y2="557.1" stroke="#e3e6ec" stroke-width="2"/>
+<text x="132" y="566.1" font-size="24" text-anchor="end" fill="#6b7384">20%</text>
+<line x1="150" x2="1500" y1="434.3" y2="434.3" stroke="#e3e6ec" stroke-width="2"/>
+<text x="132" y="443.3" font-size="24" text-anchor="end" fill="#6b7384">40%</text>
+<line x1="150" x2="1500" y1="311.4" y2="311.4" stroke="#e3e6ec" stroke-width="2"/>
+<text x="132" y="320.4" font-size="24" text-anchor="end" fill="#6b7384">60%</text>
+<rect x="252.0" y="352.7" width="210" height="327.3" rx="6" fill="#8a94a6"/>
+<line x1="357.0" x2="357.0" y1="367.3" y2="337.7" stroke="#14171f" stroke-width="4"/>
+<line x1="343.0" x2="371.0" y1="367.3" y2="367.3" stroke="#14171f" stroke-width="4"/>
+<line x1="343.0" x2="371.0" y1="337.7" y2="337.7" stroke="#14171f" stroke-width="4"/>
+<text x="357.0" y="321.7" font-size="46" font-weight="700" text-anchor="middle" fill="#14171f">53%</text>
+<text x="357.0" y="722" font-size="27" font-weight="700" text-anchor="middle" fill="#14171f">No protection</text>
+<text x="357.0" y="754" font-size="22" text-anchor="middle" fill="#6b7384">any curator, no filter</text>
+<text x="357.0" y="782" font-size="20" text-anchor="middle" fill="#8a92a3">1,644 positions</text>
+<rect x="564.0" y="347.5" width="210" height="332.5" rx="6" fill="#8a94a6"/>
+<line x1="669.0" x2="669.0" y1="366.3" y2="328.6" stroke="#14171f" stroke-width="4"/>
+<line x1="655.0" x2="683.0" y1="366.3" y2="366.3" stroke="#14171f" stroke-width="4"/>
+<line x1="655.0" x2="683.0" y1="328.6" y2="328.6" stroke="#14171f" stroke-width="4"/>
+<text x="669.0" y="312.6" font-size="46" font-weight="700" text-anchor="middle" fill="#14171f">54%</text>
+<text x="669.0" y="722" font-size="27" font-weight="700" text-anchor="middle" fill="#14171f">Passed a 30-minute trial</text>
+<text x="669.0" y="754" font-size="22" text-anchor="middle" fill="#6b7384">the LostWax model</text>
+<text x="669.0" y="782" font-size="20" text-anchor="middle" fill="#8a92a3">944 positions</text>
+<rect x="876.0" y="378.2" width="210" height="301.8" rx="6" fill="#8a94a6"/>
+<line x1="981.0" x2="981.0" y1="403.2" y2="352.1" stroke="#14171f" stroke-width="4"/>
+<line x1="967.0" x2="995.0" y1="403.2" y2="403.2" stroke="#14171f" stroke-width="4"/>
+<line x1="967.0" x2="995.0" y1="352.1" y2="352.1" stroke="#14171f" stroke-width="4"/>
+<text x="981.0" y="336.1" font-size="46" font-weight="700" text-anchor="middle" fill="#14171f">49%</text>
+<text x="981.0" y="722" font-size="27" font-weight="700" text-anchor="middle" fill="#14171f">Passed a 1-day trial</text>
+<text x="981.0" y="754" font-size="22" text-anchor="middle" fill="#6b7384">a stricter filter</text>
+<text x="981.0" y="782" font-size="20" text-anchor="middle" fill="#8a92a3">517 positions</text>
+<rect x="1188.0" y="653.8" width="210" height="26.2" rx="6" fill="#0b6e4f"/>
+<line x1="1293.0" x2="1293.0" y1="659.8" y2="647.9" stroke="#14171f" stroke-width="4"/>
+<line x1="1279.0" x2="1307.0" y1="659.8" y2="659.8" stroke="#14171f" stroke-width="4"/>
+<line x1="1279.0" x2="1307.0" y1="647.9" y2="647.9" stroke="#14171f" stroke-width="4"/>
+<text x="1293.0" y="631.9" font-size="46" font-weight="700" text-anchor="middle" fill="#0b6e4f">4%</text>
+<text x="1293.0" y="722" font-size="27" font-weight="700" text-anchor="middle" fill="#14171f">Hurdle, 5% bond</text>
+<text x="1293.0" y="754" font-size="22" text-anchor="middle" fill="#6b7384">bond pays the shortfall</text>
+<text x="1293.0" y="782" font-size="20" text-anchor="middle" fill="#8a92a3">1,644 positions</text>
+<line x1="150" x2="1500" y1="680" y2="680" stroke="#14171f" stroke-width="3"/>
+<text x="80" y="838" font-size="20" fill="#6b7384">Whiskers: 95% bootstrap interval. Depositors enter after the trial and stay up to 7 days. Hurdle bond = 5% of capital;</text>
+<text x="80" y="866" font-size="20" fill="#6b7384">the curator is fired when it runs out, then the vault holds par. Simulated on past positions, fees included, gas ignored.</text>
+</svg>
