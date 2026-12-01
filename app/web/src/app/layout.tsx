@@ -4,7 +4,6 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import { Footer, Header, TabBar, TxPill } from "@/components/shell";
 import { NetworkBar } from "@/components/network-bar";
-import { DemoWalletBar } from "@/components/demo-wallet-bar";
 import { MotionRoot } from "@/components/motion";
 import { ChunkRecovery } from "@/components/chunk-recovery";
 import { DebugLogger } from "@/components/debug-logger";
@@ -48,7 +47,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <DebugLogger />
           <Header />
           <NetworkBar />
-          <DemoWalletBar />
           <main id="main" className="mx-auto w-full max-w-[1240px] px-4 sm:px-6">
             {children}
           </main>

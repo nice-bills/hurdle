@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { SCENARIOS, loadReplay, type ReplayData, type ScenarioId } from "@/lib/replay";
 import { fmtSignedPct, utc } from "@/lib/format";
 import { Legend, ParChart } from "@/components/par-chart";
-import { BondMeter, Chip, Note, Num, Segmented, Skeleton } from "@/components/ui";
+import { Chip, Disclosure, Note, Num, Segmented, Skeleton } from "@/components/ui";
+import { HeroRace } from "@/components/hero-race";
 import { IconAlert, IconPause, IconPlay, IconRestart } from "@/components/icons";
 import { Annotate, Flow } from "@/components/motion";
 import { AnimatePresence, motion } from "motion/react";
@@ -105,12 +106,9 @@ export function ReplayView() {
 
   return (
     <div className="pt-8 sm:pt-10" data-playing={playing}>
-      <header className="replay-dim mx-auto max-w-[760px] text-center">
-        <h1 className="text-balance text-[clamp(2rem,4.6vw,3rem)] font-medium leading-[1.05] tracking-[-0.04em]">Two real weeks, replayed through the hook</h1>
-        <p className="mx-auto mt-3 max-w-[60ch] text-pretty text-[15.5px] leading-relaxed text-ink-2">
-          Every mainnet ETH/USDC swap, run through the hook and two vaults, settled hourly.
-        </p>
-        <div className="mt-5 flex flex-col items-center gap-1.5">
+      <header className="replay-dim">
+        <h1 className="text-[28px] font-medium tracking-[-0.03em]">Two real weeks, replayed</h1>
+        <div className="mt-4 flex flex-col items-start gap-1.5">
           <Segmented tabs label="Scenario" value={id} onChange={select} options={SCENARIOS.map((s) => ({ v: s.id, label: s.label }))} />
           <span className="text-[12.5px] text-ink-3">{scen.sub}</span>
         </div>
@@ -136,13 +134,13 @@ export function ReplayView() {
                 <div key={n} className="card p-4 sm:p-5">
                   <div className="flex items-center gap-2 text-[13px] text-ink-2">
                     <span className="h-2.5 w-2.5 rounded-full" style={{ background: ROLE[n]?.color }} />
-                    {cap(n)} depositors at the end of the week
+                    {cap(n)} vs par, end of week
                   </div>
                   <div className="num mt-1.5 text-[34px] font-medium leading-tight tracking-[-0.035em]"><Num key={id} value={fmtSignedPct(end).replace("%", " pts")} /></div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {/* after a full playback, the claim gets circled by hand (Rough Notation) */}
                     <Annotate key={`${id}-${finished}`} type="box" color={held ? "var(--good)" : "var(--bad)"} show={finished > 0} padding={3} delay={250}>
-                      <Chip tone={held ? "good" : "bad"}>{held ? `Never below par in ${N - 1} settlements` : `Lowest ${fmtSignedPct(worst[n])} vs par`}</Chip>
+                      <Chip tone={held ? "good" : "bad"}>{held ? "Never below par" : `Low ${fmtSignedPct(worst[n])}`}</Chip>
                     </Annotate>
                     {firedAt[n] != null && <Chip tone="bad">Curator fired</Chip>}
                   </div>
@@ -217,7 +215,7 @@ export function ReplayView() {
               </div>
             </section>
 
-            <div className="grid content-start gap-2.5">
+            <div className="hidden content-start gap-2.5 lg:grid">
               {names.map((n) => {
                 const v = p!.vaults[n];
                 const dd = v.depositor - p!.par, nd = v.nav - p!.par;
@@ -232,18 +230,16 @@ export function ReplayView() {
                       </h2>
                       <Chip tone={v.fired ? "bad" : frozen ? "ice" : "good"}>{v.fired ? "Fired" : frozen ? "Frozen" : "Active"}</Chip>
                     </div>
-                    <p className="mt-0.5 text-[12.5px] text-ink-2">{ROLE[n]?.blurb}</p>
-                    <div className="mt-3 text-[12px] text-ink-2">Depositors vs par, now</div>
+                    <div className="mt-3 text-[12px] text-ink-2">You vs par</div>
                     <div className={`num text-[26px] font-medium leading-tight tracking-[-0.03em] ${dd >= -1e-9 ? "" : "text-bad"}`}>{fmtSignedPct(dd)}</div>
-                    <div className="mt-2 divide-y divide-line text-[13.5px]">
-                      <div className="flex justify-between py-1.5"><span className="text-ink-2">Strategy NAV vs par</span><span className={`num font-medium ${nd >= 0 ? "text-good" : "text-bad"}`}>{fmtSignedPct(nd)}</span></div>
-                      <div className="flex justify-between py-1.5"><span className="text-ink-2">Bond paid (gross)</span><span className="num font-medium">{(v.shortfall * 100).toFixed(2)}%</span></div>
-                      <div className="flex justify-between py-1.5"><span className="text-ink-2">Carry earned</span><span className="num font-medium">{(v.carry * 100).toFixed(2)}%</span></div>
-                    </div>
-                    <div className="mt-3">
-                      <div className="num mb-1.5 flex justify-between text-[12.5px]"><span className="text-ink-2">Bond / NAV</span><span className="font-medium">{(ratio * 100).toFixed(2)}%</span></div>
-                      <BondMeter bondBps={ratio * 1e4} minBondBps={floor * 1e4} />
-                    </div>
+                    <Disclosure className="mt-2">
+                      <div className="rows text-[13.5px]">
+                        <div className="flex justify-between py-1.5"><span className="text-ink-2">Strategy vs par</span><span className={`num font-medium ${nd >= 0 ? "text-good" : "text-bad"}`}>{fmtSignedPct(nd)}</span></div>
+                        <div className="flex justify-between py-1.5"><span className="text-ink-2">Bond paid</span><span className="num font-medium">{(v.shortfall * 100).toFixed(2)}%</span></div>
+                        <div className="flex justify-between py-1.5"><span className="text-ink-2">Carry earned</span><span className="num font-medium">{(v.carry * 100).toFixed(2)}%</span></div>
+                        <div className="flex justify-between py-1.5"><span className="text-ink-2">Bond / NAV</span><span className="num font-medium">{(ratio * 100).toFixed(2)}%</span></div>
+                      </div>
+                    </Disclosure>
                   </section>
                 );
               })}
@@ -267,9 +263,13 @@ export function ReplayView() {
             <Segmented label="Speed" value={String(speed)} onChange={(x) => setSpeed(+x)} options={[1, 2, 4].map((x) => ({ v: String(x), label: `${x}×` }))} className="[&>button]:h-[30px] [&>button]:px-2.5" />
             <span className="num ml-auto pr-2 text-[12.5px] text-ink-2 sm:ml-0">Day <Flow countUp={false} value={String(Math.min(Math.floor((p!.t - d.points[0].t) / 86400) + 1, 7))} /> · {utc(p!.t)}</span>
           </div>
-          <p className="mt-3 px-1 text-[12px] text-ink-3">Source: <code className="font-mono">test/Replay.t.sol</code>. Keys: space, ←/→.</p>
         </>
       )}
+
+      <section className="mt-14" aria-labelledby="live-race">
+        <h2 id="live-race" className="text-[22px] font-medium tracking-[-0.02em]">Live on testnet</h2>
+        <HeroRace embedded />
+      </section>
     </div>
   );
 }

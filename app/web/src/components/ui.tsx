@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { addrUrl, txUrl } from "@/lib/chain";
 import { short } from "@/lib/format";
 import type { DataSource, VaultStatus } from "@/lib/types";
@@ -224,5 +224,31 @@ export function Disclosure({ label = "Details", children, className = "" }: { la
       </summary>
       <div className="fade-in mt-2 space-y-3">{children}</div>
     </details>
+  );
+}
+
+const GLOSSARY = {
+  par: "What a passive full-range LP in the same pool earned. The curator guarantees you at least this.",
+  bond: "Money the curator puts up. If the vault misses par, the bond pays depositors the difference.",
+  floor: "The smallest bond allowed, as a % of deposits. Below it, deposits pause until the curator tops up.",
+} as const;
+
+/** A tiny "?" after a new term (par, bond, floor). Opens a one-sentence definition in the top layer. */
+export function Term({ t }: { t: keyof typeof GLOSSARY }) {
+  const id = `term-${t}${useId().replace(/:/g, "")}`;
+  return (
+    <>
+      <button
+        type="button"
+        popoverTarget={id}
+        aria-label={`What is ${t}?`}
+        className="ml-1 inline-grid h-[18px] w-[18px] place-items-center rounded-full bg-bg-3 align-middle text-[11px] font-semibold leading-none text-ink-2 hover:text-ink"
+      >
+        ?
+      </button>
+      <span id={id} popover="auto" className="m-auto max-w-[300px] rounded-2xl bg-ink px-4 py-3 text-left text-[14px] font-normal leading-snug tracking-normal text-bg shadow-[var(--shadow)] backdrop:bg-black/20">
+        <b className="font-semibold capitalize">{t}.</b> {GLOSSARY[t]}
+      </span>
+    </>
   );
 }

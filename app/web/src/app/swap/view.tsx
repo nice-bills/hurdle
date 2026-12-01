@@ -11,7 +11,7 @@ import { fmtNum, fmtToken } from "@/lib/format";
 import { usdPerEthFromSqrt, usdPerEthFromTick } from "@/lib/math";
 import { TxStatus, useTx } from "@/lib/tx";
 import { ParChart } from "@/components/par-chart";
-import { Disclosure, Note, Panel, Skeleton, btn } from "@/components/ui";
+import { Disclosure, Note, Skeleton, btn } from "@/components/ui";
 import { IconSwap } from "@/components/icons";
 
 const DEV = 50; // the deployed vaults' maxTickDeviation
@@ -27,25 +27,16 @@ export function SwapView() {
   }, [pool]);
 
   return (
-    <div className="pt-8 sm:pt-10">
-      <h1 className="text-[clamp(2rem,4vw,2.6rem)] font-medium leading-tight tracking-[-0.04em]">Swap</h1>
-      <div className="mt-6 grid gap-2.5 lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-6">
+    <div className="mx-auto max-w-[480px] pt-8 sm:pt-10">
+      <h1 className="text-[28px] font-medium tracking-[-0.03em]">Swap</h1>
+      <div className="mt-5">
         <SwapForm pool={pool ?? null} />
-        <div className="min-w-0 space-y-2.5">
-          <Panel title="Spot vs TWAP">
-            {pool ? <PriceGrid pool={pool} /> : <Skeleton className="h-28" />}
-            {pool && (
-              <Disclosure label="Advanced" className="mt-3">
-                <DeviationRuler spot={pool.tick} twap={pool.twap10Tick} reference={pool.referenceTick} />
-                <p className="num px-1 text-[12px] text-ink-2">Ticks: spot {pool.tick} · block open {pool.referenceTick ?? "n/a"} · TWAP 10 min {pool.twap10Tick ?? "n/a"} · 30 min {pool.twapTick ?? "n/a"}</p>
-              </Disclosure>
-            )}
-          </Panel>
-          <Panel title="Price history" aside={<span className="text-[12.5px] text-ink-2">USDC per ETH</span>}>
-            <History pool={pool ?? null} samples={samples} />
-          </Panel>
-        </div>
       </div>
+      <Disclosure label="Pool price" className="mt-6">
+        {pool ? <PriceGrid pool={pool} /> : <Skeleton className="h-28" />}
+        <History pool={pool ?? null} samples={samples} />
+        {pool && <DeviationRuler spot={pool.tick} twap={pool.twap10Tick} reference={pool.referenceTick} />}
+      </Disclosure>
     </div>
   );
 }
@@ -167,16 +158,33 @@ function SwapForm({ pool }: { pool: ReturnType<typeof usePool>["data"] | null })
     const after = usdPerEthFromSqrt(s2 * 2 ** 96);
     return { out, after, impact: after / pool.price - 1 };
   }, [pool, amount, zeroForOne]);
+  // one button: mint the test token if short, approve the router if needed, then swap; the card names each step
+  const swap = async () => {
+    if (!address || !amount) return;
+    if (amount > bal) {
+      const need = sellUsdc ? 10_000n * 10n ** 6n : 5n * 10n ** 18n;
+      if (!(await tx.run("Minting…", { address: tin.address, abi: erc20Abi, functionName: "mint", args: [address, need > amount ? need : amount] }))) return void r.refetch();
+    }
+    if (allowance < amount && !(await tx.run("Approving…", { address: tin.address, abi: erc20Abi, functionName: "approve", args: [ADDR.swapRouter, maxUint256] }))) return void r.refetch();
+    const rc = await tx.run("Swapping…", {
+      address: ADDR.swapRouter,
+      abi: swapRouterAbi,
+      functionName: "swap",
+      args: [POOL_KEY, { zeroForOne, amountSpecified: -amount, sqrtPriceLimitX96: zeroForOne ? MIN_SQRT_PRICE + 1n : MAX_SQRT_PRICE - 1n }, { takeClaims: false, settleUsingBurn: false }, "0x"],
+    });
+    if (rc) setAmt("");
+    r.refetch();
+  };
   return (
-    <div className="card space-y-3 self-start p-3 sm:p-4">
+    <div className="card space-y-3 p-3 sm:p-4">
       <div className="rounded-2xl bg-bg-2 p-4">
-        <label htmlFor="sw-amt" className="text-[13px] text-ink-2">You sell</label>
+        <label htmlFor="sw-amt" className="text-[13px] text-ink-2">Sell</label>
         <div className="mt-1 flex items-center gap-2">
           <input id="sw-amt" inputMode="decimal" placeholder={sellUsdc ? "500" : "0.2"} className="num w-full min-w-0 bg-transparent text-[32px] font-medium tracking-[-0.03em] outline-none placeholder:text-ink-3" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} />
           <span className="grid h-9 shrink-0 place-items-center rounded-full bg-surface px-3.5 text-[14px] font-medium">{tin.symbol}</span>
         </div>
         <div className="mt-1 flex justify-between text-[12.5px] text-ink-2">
-          <span className="num">Balance {fmtToken(bal, tin.decimals)}</span>
+          <span className="num">{fmtToken(bal, tin.decimals)} {tin.symbol}</span>
           {bal > 0n && <button type="button" className="hover:underline" onClick={() => setAmt(fmtToken(bal / 4n, tin.decimals).replace(/,/g, ""))}>25%</button>}
         </div>
       </div>
@@ -184,7 +192,7 @@ function SwapForm({ pool }: { pool: ReturnType<typeof usePool>["data"] | null })
         <IconSwap size={16} className="transition-transform duration-300 ease-[var(--ease-in-out)]" style={{ transform: `rotate(${sellUsdc ? 180 : 0}deg)` }} />
       </button>
       <div className="rounded-2xl bg-bg-2 p-4">
-        <div className="text-[13px] text-ink-2">You receive (estimate)</div>
+        <div className="text-[13px] text-ink-2">Buy</div>
         <div className="num mt-1 text-[24px] font-medium tracking-[-0.03em]">{est ? `${fmtNum(est.out / 10 ** tout.decimals, tout.decimals === 6 ? 2 : 5)} ${tout.symbol}` : `– ${tout.symbol}`}</div>
 
       </div>
@@ -192,41 +200,16 @@ function SwapForm({ pool }: { pool: ReturnType<typeof usePool>["data"] | null })
       {!address ? (
         <ConnectButton label="Connect to swap" showBalance={false} />
       ) : (
-        <div className="flex flex-col gap-2">
-          {amount != null && amount > bal && (
-            <button className={btn.ghost} disabled={tx.busy} onClick={() => tx.run(`Mint ${tin.symbol}`, { address: tin.address, abi: erc20Abi, functionName: "mint", args: [address, sellUsdc ? 10_000n * 10n ** 6n : 5n * 10n ** 18n] })}>
-              Mint {sellUsdc ? "10,000 mUSDC" : "5 mWETH"} (faucet)
-            </button>
-          )}
-          {amount != null && allowance < amount ? (
-            <button className={btn.ghost} disabled={tx.busy} onClick={async () => { await tx.run(`Approve ${tin.symbol}`, { address: tin.address, abi: erc20Abi, functionName: "approve", args: [ADDR.swapRouter, maxUint256] }); r.refetch(); }}>
-              Approve {tin.symbol} for the swap router
-            </button>
-          ) : null}
-          <button
-            className={btn.primary}
-            disabled={tx.busy || !amount || amount > bal || allowance < amount}
-            onClick={async () => {
-              const rc = await tx.run("Swap", {
-                address: ADDR.swapRouter,
-                abi: swapRouterAbi,
-                functionName: "swap",
-                args: [POOL_KEY, { zeroForOne, amountSpecified: -amount!, sqrtPriceLimitX96: zeroForOne ? MIN_SQRT_PRICE + 1n : MAX_SQRT_PRICE - 1n }, { takeClaims: false, settleUsingBurn: false }, "0x"],
-              });
-              if (rc) setAmt("");
-              r.refetch();
-            }}
-          >
-            {!amount ? "Enter an amount" : amount > bal ? `Not enough ${tin.symbol}` : `Sell ${tin.symbol} for ${tout.symbol}`}
-          </button>
-        </div>
+        <button className={btn.primary + " w-full"} disabled={tx.busy || !amount} onClick={swap}>
+          {!amount ? "Enter an amount" : amount > bal ? `Get test ${tin.symbol} and swap` : "Swap"}
+        </button>
       )}
       <TxStatus state={tx.state} />
-      {est && (
-        <Disclosure className="px-1">
+      {pool && (
+        <Disclosure label={`1 ETH = $${fmtNum(pool.price, 2)}`} className="px-1">
           <div className="rows rounded-2xl bg-bg-2 px-3 text-[13px]">
-            <div className="num flex justify-between py-1.5"><span className="text-ink-2">ETH price after</span><span>${fmtNum(pool!.price, 2)} → ${fmtNum(est.after, 2)}</span></div>
-            <div className="num flex justify-between py-1.5"><span className="text-ink-2">Price impact</span><span>{est.impact >= 0 ? "+" : "−"}{Math.abs(est.impact * 100).toFixed(2)}%</span></div>
+            {est && <div className="num flex justify-between py-1.5"><span className="text-ink-2">Price after</span><span>${fmtNum(est.after, 2)}</span></div>}
+            {est && <div className="num flex justify-between py-1.5"><span className="text-ink-2">Price impact</span><span>{est.impact >= 0 ? "+" : "−"}{Math.abs(est.impact * 100).toFixed(2)}%</span></div>}
             <div className="num flex justify-between py-1.5"><span className="text-ink-2">Fee</span><span>0.05%</span></div>
           </div>
         </Disclosure>

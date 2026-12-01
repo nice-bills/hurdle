@@ -11,6 +11,7 @@ import { useTheme } from "./providers";
 import { D, addrUrl } from "@/lib/chain";
 import { isActive, useTxEntries } from "@/lib/tx-store";
 import { installNetWatch, netDown, useNet } from "@/lib/net";
+import { DemoWalletMenu } from "./demo-wallet-bar";
 
 const NAV = [
   { href: "/vaults", label: "Vaults" },
@@ -67,11 +68,12 @@ export function Header() {
           <button
             type="button"
             onClick={toggle}
-            className="grid h-11 w-11 place-items-center rounded-full bg-surface text-ink-2 transition-colors hover:text-ink"
+            className="hidden h-11 w-11 place-items-center rounded-full bg-surface text-ink-2 transition-colors hover:text-ink md:grid"
             aria-label={mode === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           >
             {mode === "dark" ? <IconSun /> : <IconMoon />}
           </button>
+          <DemoWalletMenu />
           <HeaderConnect />
           <button
             type="button"
@@ -98,6 +100,9 @@ export function Header() {
               {n.label}
             </Link>
           ))}
+          <button type="button" onClick={toggle} className="flex w-full items-center justify-between rounded-2xl px-4 py-3 text-[16px] text-ink-2">
+            {mode === "dark" ? "Light theme" : "Dark theme"} {mode === "dark" ? <IconSun /> : <IconMoon />}
+          </button>
         </nav>
       )}
     </header>
@@ -174,7 +179,7 @@ export function Footer() {
       <div className="mx-auto flex max-w-[1240px] flex-col gap-4 px-4 py-8 text-[13px] text-ink-2 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex items-center gap-2">
           <HurdleMark size={16} />
-          <span>Hurdle · Uniswap v4 hook · Unichain Sepolia testnet, mock tokens, not audited.</span>
+          <span>Testnet, not audited.</span>
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-2">
           <a className="hover:text-ink" href={addrUrl(D.hook)} target="_blank" rel="noreferrer">Hook on Uniscan</a>
