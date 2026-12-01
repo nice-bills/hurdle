@@ -10,7 +10,7 @@ Concentrated liquidity pays only if the LP picks the range and the moment. Most 
 
 ## What
 
-**Portable alpha for curated liquidity.** A Uniswap v4 hook and vault where an LP curator guarantees depositors at least the return of a passive full-range LP ("par"), pays any shortfall from a posted bond, and keeps a 20% carry on returns above it. The pool computes par itself (a closed form over `sqrtPrice` and `feeGrowthGlobal`), so there is no oracle and no self-reported performance. A curator whose bond runs out is fired and the vault parks passive.
+**Portable alpha for curated liquidity.** A Uniswap v4 hook and vault where an LP curator guarantees depositors at least the return of a passive full-range LP ("par"), pays any shortfall from a posted bond, and keeps a 20% carry on returns above it (v8: above its own lazy twin as well, so concentration alone earns no carry, see [v8](#v8-concentration-neutral-carry)). The pool computes par itself (a closed form over `sqrtPrice` and `feeGrowthGlobal`), so there is no oracle and no self-reported performance. A curator whose bond runs out is fired and the vault parks passive.
 
 ## Proof
 
@@ -113,6 +113,27 @@ bond payout it drives) is washable; with the hook, the vault reads the block-ope
 move (`test_hooklessPoolParIsWashable`). A snapshot has to be written from the pool's first swap, and the TWAP needs the
 pool's whole history, so an existing pool cannot be retrofitted with a hook: the vault runs on a new pool whose hook is on
 the factory's allowlist (the v7 factory allows the v6 `HurdleHook`; a hook that inherits `HurdleOracle` can be added to a new factory).
+
+## v8: concentration-neutral carry
+
+**The critique:** par is per unit of capital, so a narrow static range (leveraged liquidity) beats par in a calm market with zero skill, and a v7 curator took 20% carry for that leverage (the `test/FeeCapAttack.t.sol` in-range vault earns +36% of NAV against par's 0.44%, about 82x).
+
+**v8 keeps the depositor floor and changes only the carry.** Shortfall against plain par is still paid from the bond. Carry is `carryBps` of the excess over `max(par, lazy twin)`, where the lazy twin is the narrowest range the vault held this epoch, put in at the epoch start and never touched, credited with the pool's whole fee growth (an upper bound of what any static range can earn). A range held static can therefore never beat it. It reads the same block-open fee growth and TWAP as par, so a same-block wash or donation cannot move it. Math, the three candidates and why this one: [research/concentration-neutral-carry.md](research/concentration-neutral-carry.md).
+
+On the two real replay weeks (bond paid and depositor-vs-par unchanged), carry as % of starting capital: Patient (static ±10%) 0.406% → 0.012% and 0.056% → 0.027%; Chaser (re-centres ±2%) 0.689% → 0.261% and 0.222% → 0.083%.
+
+| Claim | Test |
+|---|---|
+| A static narrow range in a calm in-range market beats par by more than 1% but earns no carry; depositors at or above par | `test_staticNarrowRangeEarnsNoCarry`, `testFuzz_staticRangeNeverEarnsCarry` |
+| The `FeeCapAttack` +36% vault earns no leverage carry | `test_attack_inRangeVaultIsNotDrained` |
+| A curator who re-ranges ahead of a move beats par and its twin and earns carry on the excess over the hurdle | `test_skilledRebalancingEarnsCarry` |
+| A shortfall against par is still paid from the bond; between par and the twin nobody is paid | `test_shortfallVsParStillPaidFromBond`, `test_aboveParBelowTwinPaysNothing` |
+| Narrowing right after a settle earns nothing (the twin follows the narrowest range) | `test_narrowingAfterSettleEarnsNoCarry` |
+| A same-block wash cannot move the hurdle or lower the carry; donations are blocked | `test_sameBlockWashCannotMoveHurdle`, `test_washBeforeSettleDoesNotLowerCarry`, `test_donationCannotRaiseTheTwin` |
+| The twin is the start NAV with no move and no fees; no range yet means no twin | `test_twinIsStartNavWithoutMoveOrFees`, `test_noRangeNoTwin` |
+| The existing guarantees (deficit and recoup, firing, parking, bond, settler bounty) | the v7 suites, unchanged apart from how they earn carry (`_skilledEpoch`) |
+
+**Live (Unichain Sepolia, next to v7):** factory [`0xB356Fdf6EAc09Df48EB0D6eB0b36cE0ECBbf38CA`](https://unichain-sepolia.blockscout.com/address/0xB356Fdf6EAc09Df48EB0D6eB0b36cE0ECBbf38CA) (verified; same hook, same mWETH/mUSDC pool) and a demo Anchor vault, a static ±120 tick range, [`0xEE56411B152622A2BAdFa1c95Bc41C65f575C4B8`](https://unichain-sepolia.blockscout.com/address/0xEE56411B152622A2BAdFa1c95Bc41C65f575C4B8) (verified). Transactions: [research/concentration-neutral-carry.md](research/concentration-neutral-carry.md#deployment-unichain-sepolia). The v7 vaults and factory are untouched. The app creates new vaults on v8.
 
 ## Back a curator (underwriter market)
 
@@ -268,7 +289,7 @@ The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for sc
 | Path | What |
 |---|---|
 | `src/HurdleHook.sol` | v4 hook: TWAP observations, block-open reference tick, donate block |
-| `src/HurdleVault.sol` | curator vault: settlement, bond, carry, fire rule |
+| `src/HurdleVault.sol` | curator vault: settlement, bond, carry (above max(par, lazy twin) since v8), fire rule |
 | `src/HurdleVaultFactory.sol` | creates vaults only on allowlisted oracle-hook pools; `isVault` registry; pins the vault code hash |
 | `src/HurdleVaultCode.sol` | publishes the vault creation code as two data contracts for the factory |
 | `src/HurdleOracle.sol` | the oracle as an inheritable base hook (any v4 hook can carry the benchmark); `src/examples/HurdleDynamicFeeHook.sol` is a dynamic-fee example |
@@ -332,7 +353,7 @@ Live wallet flow (spends testnet gas, needs the hourly deposit window; not part 
   Only an idle or out-of-range vault is exposed. An in-range vault is a real LP in the wash: in
   `test_attack_inRangeVaultIsNotDrained` (same wash, vault re-centred at +-120 ticks) it earns +36% of NAV in one
   epoch against par's uncapped fee credit of 0.44% (~82x, its concentration factor; pinned at >= 50x), so no shortfall arises and
-  the bond is untouched. The curator's defence is to stay in range (the live curator bot re-centres); a
+  the bond is untouched (v8: and the curator earns no carry on that concentration). The curator's defence is to stay in range (the live curator bot re-centres); a
   vault left idle or out of range for days is the exposed case.
   80% is ~2x the p99 of par's
   uncapped hourly fee credit on the two real weeks (p99 40%, max 60%), so it never binds there; a real hour above

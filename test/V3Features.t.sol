@@ -85,12 +85,8 @@ contract V3Features is VaultFixture {
 
     function _aheadAtEpochEnd() internal {
         vault = _newVault(1e18);
-        _recenter(vault, 600);
+        _skilledEpoch(vault); // ahead of par and of its lazy twin; the epoch is over
         vm.roll(block.number + 1);
-        vm.warp(block.timestamp + 10);
-        for (uint256 i; i < 4; ++i) _roundTrip(5e18);
-        vm.roll(block.number + 1);
-        vm.warp(vault.epochStart() + vault.epochSeconds());
     }
 
     /// A keeper's on-schedule settle() earns SETTLER_BOUNTY_BPS of the carry, taken from the curator only:
