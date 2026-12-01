@@ -11,7 +11,7 @@ const require = createRequire(join(here, '../package.json'));
 const ts = require('typescript');
 const out = join(here, '.wallet-chain.tmp.mjs');
 writeFileSync(out, ts.transpileModule(readFileSync(join(here, '../src/lib/wallet-chain.ts'), 'utf8'), { compilerOptions: { module: 'esnext', target: 'es2022' } }).outputText);
-const { hardenWalletConnect, timing, isSwitchTimeout, patchWalletConnectProvider, needsReconnect } = await import(out).finally(() => rmSync(out, { force: true }));
+const { hardenWalletConnect, timing, isSwitchTimeout, patchWalletConnectProvider, bindWagmiConfig, needsReconnect, isWrongNetworkError, sessionChainIds } = await import(out).finally(() => rmSync(out, { force: true }));
 timing.switchMs = 300;
 
 function rig(behaviour) {
@@ -29,9 +29,9 @@ const sw = (a) => a.method === 'wallet_switchEthereumChain';
 { const { c, provider, log } = rig(async (a) => (sw(a) ? null : undefined));
   const chain = await c.switchChain({ chainId: 1301 });
   assert.equal(chain.id, 1301); assert.equal(provider.chainId, 1301); assert.deepEqual(log, ['0x515']); console.log('ok  request resolves, no chainChanged'); }
-// 2. chainChanged arrives late, request answer lost
+// 2. a bare chainChanged event with no answer is NOT proof the wallet switched (session must cover the chain): times out
 { const { c } = rig((a, cfg) => new Promise(() => setTimeout(() => cfg.emitter.emit('change', { chainId: 1301 }), 100)));
-  assert.equal((await c.switchChain({ chainId: 1301 })).id, 1301); console.log('ok  late chainChanged'); }
+  await assert.rejects(c.switchChain({ chainId: 1301 }), (e) => isSwitchTimeout(e)); console.log('ok  late chainChanged alone does not count as a switch'); }
 // 3. nothing ever comes back: times out instead of hanging on "Confirm in Wallet"
 { const { c } = rig(() => new Promise(() => {}));
   await assert.rejects(c.switchChain({ chainId: 1301 }), (e) => isSwitchTimeout(e)); console.log('ok  total silence -> timeout error'); }
@@ -70,3 +70,35 @@ function wcProvider({ withRpc = true, sessionMethods } = {}) {
   assert.equal(await p.request({ method: 'eth_sendTransaction', params: [{}] }), '0xhash'); console.log('ok  eth_sendTransaction works with default methods'); }
 { const p = wcProvider({ withRpc: false }); patchWalletConnectProvider(p);
   await assert.rejects(p.request({ method: 'eth_sendTransaction', params: [{}] }), (e) => needsReconnect(e) && /Reconnect your wallet/.test(e.message)); console.log('ok  unrecoverable session -> "Reconnect your wallet"'); }
+
+// Real WalletConnect chain switch: the request must reach the wallet; local success is not success.
+function liveWc({ accounts = ['eip155:1:0xabc'], onRequest } = {}) {
+  const store = { topic: 't', namespaces: { eip155: { accounts: [...accounts], methods: ['eth_sendTransaction', 'wallet_switchEthereumChain', 'wallet_addEthereumChain'] } } };
+  const sent = [];
+  const client = { session: { get: () => store }, request: async (a) => { sent.push(a); return onRequest ? onRequest(a, store) : null; } };
+  const rpc = { namespace: { methods: ['eth_sendTransaction'] }, request: () => Promise.resolve('0xorig') };
+  const p = { chainId: 1, session: store, persist() {}, signer: { client, rpcProviders: { eip155: rpc }, setDefaultChain(c) { sent.push({ local: c }); } } };
+  p.request = async () => 'orig';
+  patchWalletConnectProvider(p);
+  return { p, sent, store };
+}
+const SW = [{ chainId: '0x515' }];
+{ const { p, sent, store } = liveWc({ onRequest: (a, st) => { if (a.request.method === 'wallet_switchEthereumChain') setTimeout(() => st.namespaces.eip155.accounts.push('eip155:1301:0xabc'), 150); return null; } });
+  assert.equal(await p.request({ method: 'wallet_switchEthereumChain', params: SW }), null);
+  assert.equal(sent[0].chainId, 'eip155:1'); assert.equal(sent[0].request.method, 'wallet_switchEthereumChain'); assert.deepEqual(sent[0].request.params, SW);
+  assert.equal(p.chainId, 1301); assert.ok(sessionChainIds(p).includes(1301)); console.log('ok  WC switch is sent to the wallet and waits for the session to cover 1301'); }
+{ const { p, sent } = liveWc(); await assert.rejects(p.request({ method: 'wallet_switchEthereumChain', params: SW }), (e) => isSwitchTimeout(e));
+  assert.equal(p.chainId, 1); assert.ok(!sent.some((x) => x.local)); console.log('ok  wallet never confirms -> timeout, nothing faked locally'); }
+bindWagmiConfig({ chains: [{ id: 1301, name: 'Unichain Sepolia', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: ['https://sepolia.unichain.org'] } } }] });
+{ const { p, sent } = liveWc({ onRequest: (a, st) => { if (a.request.method === 'wallet_switchEthereumChain') throw Object.assign(new Error('Unrecognized chain ID'), { code: 4902 }); if (a.request.method === 'wallet_addEthereumChain') st.namespaces.eip155.accounts.push('eip155:1301:0xabc'); return null; } });
+  await p.request({ method: 'wallet_switchEthereumChain', params: SW });
+  const add = sent.find((x) => x.request?.method === 'wallet_addEthereumChain'); assert.ok(add && add.request.params[0].chainId === '0x515' && add.request.params[0].rpcUrls[0] === 'https://sepolia.unichain.org'); console.log('ok  4902 falls through to add-chain path'); }
+{ const { p, sent } = liveWc({ onRequest: (a, st) => { if (a.request.method === 'wallet_switchEthereumChain') st.namespaces.eip155.accounts.push('eip155:1301:0xabc'); return null; } }); p.chainId = 1301;
+  // session lacks 1301 at first: sending a tx must switch first
+  await p.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc', to: '0xdef' }] });
+  assert.equal(sent[0].request.method, 'wallet_switchEthereumChain'); console.log('ok  eth_sendTransaction on an uncovered chain runs the real switch first'); }
+{ const { p, sent } = liveWc({ accounts: ['eip155:1:0xabc', 'eip155:1301:0xabc'] }); p.chainId = 1301;
+  await p.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] }); assert.ok(!sent.some((x) => x.request?.method === 'wallet_switchEthereumChain')); console.log('ok  covered chain: no switch before the tx'); }
+assert.ok(isWrongNetworkError(Object.assign(new Error('x'), { cause: { code: -32602, message: 'unknown account' } })));
+assert.ok(isWrongNetworkError({ cause: { code: -32601, message: 'method is not available' } })); assert.ok(!isWrongNetworkError(new Error('boom')));
+console.log('ok  -32601/-32602 map to the wrong-network message');

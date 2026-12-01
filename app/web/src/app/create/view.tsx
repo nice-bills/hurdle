@@ -144,7 +144,7 @@ function NumField({ id, label, unit, value, onChange, err, help }: { id: string;
 
 function CreateForm() {
   const router = useRouter();
-  const tx = useTx();
+  const tx = useTx("create");
   const { address } = useAccount();
   const [p, setP] = useState<Params>(DEFAULTS);
   const val = validate(p);
@@ -197,7 +197,7 @@ function BondStep({ v }: { v: VaultSummary }) {
 }
 
 function FirstDeposit({ v, pool }: { v: VaultSummary; pool: PoolState }) {
-  const tx = useTx();
+  const tx = useTx("first-deposit");
   const { address } = useAccount();
   const [a0s, setA0] = useState("3000");
   const [a1s, setA1] = useState("1");
