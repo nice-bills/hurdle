@@ -80,6 +80,9 @@ function Loaded({ d }: { d: VaultDetail }) {
         <Stat k="You vs par" v={depVsPar != null ? <SignedValue v={depVsPar}>{fmtPts(depVsPar)}</SignedValue> : <span className="text-ink-3">new</span>} />
         <Stat k={<>Bond<Term t="bond" /></>} v={v.bondBps != null ? `${(v.bondBps / 100).toFixed(1)}%` : "–"} />
       </dl>
+      {v.epochStart > 0 && !v.fired && v.status !== "FIRED" && (
+        <p className="mt-3 text-[13px] text-ink-3" data-testid="next-settle">{e.due ? "Settling…" : <>Next settle in <Countdown sec={e.left} /></>}</p>
+      )}
 
       {v.status === "FIRED" && <div className="mt-4"><Note tone="bad">Curator fired {v.firedAt ? utc(v.firedAt) : ""}. {v.parked ? "The vault now tracks par." : "Parking is not finished."}</Note></div>}
       {v.status === "FROZEN" && <div className="mt-4"><Note tone="warn">Deposits paused until the curator tops up the bond.</Note></div>}
