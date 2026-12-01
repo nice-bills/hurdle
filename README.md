@@ -20,13 +20,18 @@ A curator whose bond runs out is fired on chain, and the vault parks passive in 
 
 ## What is new
 
-| | Hurdle | Typical curator vault |
-|---|---|---|
-| Depositor shortfall | 100% paid from the bond, every hour | Partial, or settled weekly |
-| Removing a bad curator | Fired only when it cannot pay, an onchain fact | Heuristic circuit breakers |
-| Carry | Not paid for leverage alone | Often paid on any return above a benchmark, including leverage |
-| Third-party backing | Anyone can back a curator's bond (`hBACK`) | Curator posts the capital alone |
-| Par as a public oracle | `ParHistory`: any protocol can read or settle against par | Not offered |
+Compared with production vaults, from their docs and contract source. Full cell-by-cell sources: [research/alm-comparison.md](research/alm-comparison.md). "None found" means we looked and found nothing, not that it cannot exist.
+
+| | Hurdle | Arrakis | Gamma | Charm | Bunni v2 |
+|---|---|---|---|---|---|
+| Benchmark | Par (passive full-range) and the vault's own untouched range | None found | None found | None found | None found |
+| Fee basis | 20% carry only above both benchmarks | Share of gross fees collected, set by the manager up to 100% in V2 ([source](https://github.com/ArrakisFinance/v2-core/blob/main/contracts/abstract/ArrakisV2Storage.sol)) | 14-20% of fees earned ([source](https://docs.gamma.xyz/gamma/lp-vaults/faq/using_gamma)) | Manager and protocol fees on collected fees; protocol fee capped at 25% ([source](https://github.com/charmfinance/alpha-contracts-v2.1/blob/main/contracts/AlphaProVault.sol)) | No curator fee; the auction winner takes the swap fees and pays rent ([source](https://docs.bunni.xyz/docs/v2/concepts/amamm)) |
+| Depositor compensation for underperformance | Shortfall vs par paid from the bond, hourly, up to the bond | None found | None found | None found | None found; the manager's deposit pays rent to LPs, not shortfalls ([source](https://github.com/Bunniapp/biddog/blob/main/README.md)) |
+| Removing a bad manager | Automatic: fired on chain when the bond cannot pay | Vault owner swaps the manager ([source](https://github.com/ArrakisFinance/v2-core/blob/main/contracts/abstract/ArrakisV2Storage.sol)) | Owner decision; depositors exit ([source](https://github.com/GammaStrategies/hypervisor/blob/master/contracts/Hypervisor.sol)) | Governance or the vault manager decides; depositors exit ([source](https://github.com/charmfinance/alpha-contracts-v2.1/blob/main/contracts/AlphaProVault.sol)) | Automatic: a higher rent bid replaces the manager ([source](https://github.com/Bunniapp/biddog/blob/main/README.md)) |
+| Third-party backing | Anyone can back a bond (`hBACK`) | None found | None found | None found | None found |
+| Public benchmark oracle | `ParHistory`: any protocol can read or settle against par | None found | None found | None found | None found |
+
+What they have that Hurdle does not: live mainnet deployments with real TVL, multi-chain support and audits (Arrakis, Gamma and Charm list several; Hurdle is unaudited testnet code). Bunni v2 is the closest in spirit on removal (its auction replaces managers automatically), but it was exploited for about $8.4M in September 2025 ([post-mortem](https://blog.bunni.xyz/posts/exploit-post-mortem/)). Arrakis Modular added a timelock on fee increases that Hurdle has no equivalent of.
 
 ## Evidence
 
