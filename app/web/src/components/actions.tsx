@@ -412,7 +412,7 @@ export function RebalanceForm({ vault, pool, onDone, deployLabel = "Rebalance" }
         </div>
       )}
       <RangeBar lo={vault.lo} hi={vault.hi} tick={pool.tick} twapTick={pool.twap10Tick} preview={range} liquidity={vault.liquidity} wethIs0={pool.wethIs0} />
-      {range && <p className="num text-[13px] text-ink-2">${Math.min(usdPerEthFromTick(range.lo), usdPerEthFromTick(range.hi)).toFixed(0)} – ${Math.max(usdPerEthFromTick(range.lo), usdPerEthFromTick(range.hi)).toFixed(0)}</p>}
+      {range && <p className="num text-[13px] text-ink-2">New range ${Math.min(usdPerEthFromTick(range.lo), usdPerEthFromTick(range.hi)).toFixed(0)} – ${Math.max(usdPerEthFromTick(range.lo), usdPerEthFromTick(range.hi)).toFixed(0)}</p>}
       {blockers.map((b) => <Note key={b} tone="warn">{b}</Note>)}
       {!blockers.length && !g.ok && <Note tone="warn">The price moved too fast: a rebalance now would revert. Try again in a few minutes.</Note>}
       <button
