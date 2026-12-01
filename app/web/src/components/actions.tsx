@@ -150,7 +150,7 @@ function Field({ label, hint, children, id }: { label: string; hint?: ReactNode;
 
 function Faucet() {
   const { address } = useAccount();
-  const tx = useTx();
+  const tx = useTx("faucet");
   return (
     <div className="rounded-2xl bg-bg-2 p-3">
       <div className="mb-2 flex items-center justify-between">
@@ -174,7 +174,7 @@ function DepositPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState })
   const native = isNativeVaultPool(vault.poolId);
   const t0 = native ? ETH_TOKEN : TOKENS.token0;
   const w = useWalletState(vault.address as Address, native);
-  const tx = useTx();
+  const tx = useTx("deposit");
   const now = useNow(1000);
   const e = epochInfo(vault, now);
   const [amt, setAmt] = useState("");
@@ -251,7 +251,7 @@ function DepositPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState })
 
 function WithdrawPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState }) {
   const w = useWalletState(vault.address as Address);
-  const tx = useTx();
+  const tx = useTx("withdraw");
   const [amt, setAmt] = useState("");
   const shares = parseAmt(amt, BOND.decimals);
   const supply = BigInt(vault.totalSupply || "0");
@@ -299,7 +299,7 @@ function WithdrawPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState }
 }
 
 function SettlePanel({ vault }: { vault: VaultSummary }) {
-  const tx = useTx();
+  const tx = useTx("settle");
   const now = useNow(1000);
   const e = epochInfo(vault, now);
   const needsPark = vault.fired && !vault.parked;
@@ -380,7 +380,7 @@ export function rangeForPreset(w: number | null, tick: number, spacing: number =
 }
 
 export function RebalanceForm({ vault, pool, onDone }: { vault: VaultSummary; pool: PoolState; onDone?: () => void }) {
-  const tx = useTx();
+  const tx = useTx("rebalance");
   const spacing = 10;
   const [preset, setPreset] = useState<string>("10");
   const [pLo, setPLo] = useState("");
@@ -451,7 +451,7 @@ export function RebalanceForm({ vault, pool, onDone }: { vault: VaultSummary; po
 
 export function PostBondForm({ vault, onDone }: { vault: VaultSummary; onDone?: () => void }) {
   const w = useWalletState(vault.address as Address);
-  const tx = useTx();
+  const tx = useTx("post-bond");
   const nav = vault.nav ? BigInt(vault.nav) : 0n;
   const bv = BigInt(vault.bondValue ?? vault.bond ?? "0");
   const toFloor = (nav * BigInt(vault.minBondBps)) / 10_000n;
@@ -485,7 +485,7 @@ export function PostBondForm({ vault, onDone }: { vault: VaultSummary; onDone?: 
 }
 
 function CuratorPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState }) {
-  const tx = useTx();
+  const tx = useTx("curator");
   const now = useNow(1000);
   const canReclaim = vault.fired && vault.parked && now >= vault.firedAt + vault.epochSeconds;
   return (

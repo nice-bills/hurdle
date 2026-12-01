@@ -130,7 +130,7 @@ function History({ pool, samples }: { pool: ReturnType<typeof usePool>["data"] |
 
 function SwapForm({ pool }: { pool: ReturnType<typeof usePool>["data"] | null }) {
   const { address } = useAccount();
-  const tx = useTx();
+  const tx = useTx("swap");
   const [sellUsdc, setSellUsdc] = useState(true);
   const [amt, setAmt] = useState("");
   const tin = sellUsdc ? USDC_TOKEN : WETH_TOKEN;

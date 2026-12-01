@@ -53,9 +53,10 @@ const IDLE: TxState = { phase: "idle" };
  * updating it after the page unmounts, and the card shows again on return. A finished entry is dropped when its page
  * unmounts after the card has been seen.
  */
-export function useTxSlot() {
-  const key = useId();
+export function useTxSlot(name?: string) {
+  const auto = useId();
   const path = usePathname();
+  const key = name ? `${path}#${name}` : auto;
   const pathRef = useRef(path);
   pathRef.current = path;
   const entries = useTxEntries();
@@ -85,10 +86,11 @@ export function useTxSlot() {
 export type WriteReq = { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[]; /** msg.value (native ETH vaults) */ value?: bigint };
 
 /** simulate (decodes custom errors before the wallet opens) → sign → wait, with one shared status line. */
-export function useTx() {
+/** `name` keeps this call site's progress across route changes (unique per page, e.g. "swap", "deposit"). */
+export function useTx(name?: string) {
   const qc = useQueryClient();
   const { address } = useAccount();
-  const [state, setState] = useTxSlot();
+  const [state, setState] = useTxSlot(name);
   const runRef = useRef<(label: string, req: WriteReq) => Promise<TransactionReceipt | null>>(async () => null);
 
   const run = useCallback(
