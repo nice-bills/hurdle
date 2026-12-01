@@ -11,7 +11,7 @@ const require = createRequire(join(here, '../package.json'));
 const ts = require('typescript');
 const out = join(here, '.wallet-chain.tmp.mjs');
 writeFileSync(out, ts.transpileModule(readFileSync(join(here, '../src/lib/wallet-chain.ts'), 'utf8'), { compilerOptions: { module: 'esnext', target: 'es2022' } }).outputText);
-const { hardenWalletConnect, timing, isSwitchTimeout, patchWalletConnectProvider, bindWagmiConfig, needsReconnect, isWrongNetworkError, sessionChainIds, isNoSessionError, isStaleSession, StaleWalletSession, dropStaleSession, sessionLooksDead, WC_REQUEST_TIMEOUT_MS, findWalletSlow } = await import(out).finally(() => rmSync(out, { force: true }));
+const { hardenWalletConnect, timing, isSwitchTimeout, patchWalletConnectProvider, bindWagmiConfig, needsReconnect, isWrongNetworkError, sessionChainIds, isNoSessionError, isStaleSession, StaleWalletSession, dropStaleSession, sessionLooksDead, WC_REQUEST_TIMEOUT_MS, findWalletSlow, purgeOldSessions } = await import(out).finally(() => rmSync(out, { force: true }));
 timing.switchMs = 300;
 
 function rig(behaviour) {
@@ -146,3 +146,17 @@ assert.ok(!isNoSessionError(new Error('User rejected the request.'))); console.l
   fail({ code: 1, message: 'Invalid Id' }); await new Promise((r) => setTimeout(r, 50)); assert.equal(deleted.length, 1); console.log('ok  a late Invalid Id after the cap still cleans the session up'); WC_REQUEST_TIMEOUT_MS.tx = 45000; }
 { const { p } = liveWc(); assert.equal(sessionLooksDead(p), false); p.session.expiry = Math.floor(Date.now() / 1000) - 5; assert.equal(sessionLooksDead(p), true);
   p.session.expiry = Math.floor(Date.now() / 1000) + 600; p.signer.client.session.get = () => { throw new Error('No matching key. session topic doesn\'t exist'); }; assert.equal(sessionLooksDead(p), true); console.log('ok  expired or unknown session topic is detected on wake'); }
+
+// A sibling SignClient's "No matching key" for a topic our store STILL has must not disconnect the active session.
+{ const deleted = []; const { p } = liveWc({ accounts: ['eip155:1:0xabc', 'eip155:1301:0xabc'] }); p.chainId = 1301; p.signer.client.session.delete = async (t) => deleted.push(t);
+  const q = { ...p, __hurdlePatched: false }; q.request = async () => { throw new Error('No matching key. session topic doesn\'t exist: ' + p.session.topic); }; patchWalletConnectProvider(q);
+  await assert.rejects(q.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] }), (e) => !isStaleSession(e) && /No matching key/.test(e.message));
+  assert.equal(deleted.length, 0); console.log('ok  "No matching key" while the topic is still in the store does not drop the session'); }
+// ... but when the topic really is gone from the store, it does.
+{ const deleted = []; const { p } = liveWc({ accounts: ['eip155:1:0xabc', 'eip155:1301:0xabc'] }); p.chainId = 1301; p.signer.client.session.delete = async (t) => deleted.push(t);
+  const q = { ...p, __hurdlePatched: false }; q.signer = { ...p.signer, client: { ...p.signer.client, session: { get: () => { throw new Error('No matching key'); }, delete: async (t) => deleted.push(t) } } };
+  q.request = async () => { throw new Error('No matching key. session topic doesn\'t exist: x'); }; patchWalletConnectProvider(q);
+  await assert.rejects(q.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] }), (e) => isStaleSession(e)); assert.equal(deleted.length, 1); console.log('ok  topic missing from the store -> session dropped'); }
+// purge: end every session but the active one, tell the wallet (disconnect), forget inactive pairings
+{ const ended = [], pairs = []; const p = { session: { topic: 'live' }, signer: { client: { session: { getAll: () => [{ topic: 'old1' }, { topic: 'live' }, { topic: 'old2' }] }, disconnect: async ({ topic }) => ended.push(topic), core: { pairing: { getPairings: () => [{ topic: 'pa', active: true }, { topic: 'pb', active: false }], disconnect: async ({ topic }) => pairs.push(topic) } } } } };
+  await purgeOldSessions(p); assert.deepEqual(ended, ['old1', 'old2']); assert.deepEqual(pairs, ['pb']); console.log('ok  old sessions and inactive pairings are purged, the active session is kept'); }

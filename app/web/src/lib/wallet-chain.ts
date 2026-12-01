@@ -120,7 +120,7 @@ async function wake() {
     } catch {}
     if (sessionLooksDead(w.provider as never)) {
       watched.delete(w);
-      await dropStaleSession(w.provider);
+      await dropStaleSession(w.provider, "wake-expired");
       continue;
     }
     if (boundConfig) void refreshWalletChain(boundConfig).catch(() => {});
@@ -143,8 +143,15 @@ export function hardenWalletConnect(create: CreateConnectorFn): CreateConnectorF
     if (c.type !== "walletConnect") return c as never;
     const origSetup = c.setup;
     const origSwitch = c.switchChain;
+    const origConnect = c.connect;
     return {
       ...c,
+      async connect(this: Conn & Record<string, any>, params: Record<string, unknown> = {}) {
+        try {
+          await purgeOldSessions((await this.getProvider()) as WcProvider);
+        } catch {}
+        return origConnect.call(this, params);
+      },
       async setup(this: Conn & Record<string, any>) {
         await origSetup?.call(this);
         try {
@@ -267,7 +274,12 @@ export function repairNamespace(provider: WcProvider & { session?: { namespaces?
 /** Chains the wallet's WalletConnect session really covers for this account (from the session's eip155 accounts, fresh from the client store). */
 export function sessionChainIds(provider: WcProvider): number[] {
   const topic = provider.session?.topic;
-  const fresh = topic ? provider.signer?.client?.session?.get?.(topic) : undefined;
+  let fresh: { namespaces?: Record<string, { accounts?: string[] }> } | undefined;
+  try {
+    fresh = topic ? provider.signer?.client?.session?.get?.(topic) : undefined;
+  } catch {
+    // topic not in the SignClient store: fall back to the provider's own copy
+  }
   const accounts = fresh?.namespaces?.eip155?.accounts ?? provider.session?.namespaces?.eip155?.accounts;
   if (!Array.isArray(accounts)) return [];
   return [...new Set(accounts.map((a) => Number(a.split(":")[1])).filter((n) => Number.isFinite(n)))];
@@ -370,6 +382,15 @@ export function patchWalletConnectProvider(provider: WcProvider) {
     } catch {}
   };
   try {
+    const cl = p.signer?.client as unknown as { on?: (e: string, f: (x: any) => void) => void } | undefined;
+    for (const name of ["session_delete", "session_expire", "session_update", "session_event", "session_proposal_expire"]) {
+      cl?.on?.(name, (ev) => {
+        const ns = ev?.params?.namespaces?.eip155;
+        wcLog(`client ${name} topic=${String(ev?.topic ?? ev ?? "").slice(0, 8)} ${ev?.params?.event ? `event=${ev.params.event.name}:${String(ev.params.event.data).slice(0, 12)} chain=${ev.params.chainId}` : ""} ${ns ? `chains=${(ns.accounts ?? []).map((a: string) => a.split(":")[1]).join(",")}` : ""} ${ev?.id && name === "session_delete" ? "(wallet sent wc_sessionDelete)" : ""}`);
+      });
+    }
+  } catch {}
+  try {
     (p.signer?.client as unknown as { on?: (e: string, f: (x: any) => void) => void } | undefined)?.on?.("session_event", (ev) => {
       const name = ev?.params?.event?.name;
       if (name !== "chainChanged" || (p.session?.topic && ev?.topic && ev.topic !== p.session.topic)) return;
@@ -394,15 +415,22 @@ export function patchWalletConnectProvider(provider: WcProvider) {
       if (target && have.length && !have.includes(target) && !isConfirmedChain(p, target)) await realSwitchWalletConnect(p, target);
     }
     try {
-      return await (args.method === "eth_sendTransaction" ? capTx(orig(args, expiry), () => void dropStaleSession(p)) : orig(args, expiry));
+      return await (args.method === "eth_sendTransaction" ? capTx(orig(args, expiry), () => void dropStaleSession(p, "late-invalid-id")) : orig(args, expiry));
     } catch (err) {
       if (err instanceof WalletSlow) throw err; // keep the session and the request alive
       if (err instanceof StaleWalletSession) {
-        await dropStaleSession(p);
+        await dropStaleSession(p, "request-timeout");
         throw err;
       }
       if (isNoSessionError(err)) {
-        await dropStaleSession(p);
+        // "No matching key" is thrown by ANY SignClient that lacks a topic (sibling WalletConnect connectors share one core).
+        // Only a wallet-side "Invalid Id" or a topic that is really gone from OUR store means the session is dead.
+        const walletSide = /invalid id/i.test(String((err as Error)?.message ?? "")) || (err as { code?: number })?.code === 1;
+        if (!walletSide && topicInStore(p)) {
+          wcLog(`ignored "${String((err as Error)?.message).slice(0, 60)}" on ${args.method}: topic ${p.session?.topic?.slice(0, 8)} is still in the store`);
+          throw err;
+        }
+        await dropStaleSession(p, `request:${args.method}:${walletSide ? "wallet-invalid-id" : "topic-missing"}`);
         throw new StaleWalletSession();
       }
       // The wallet says it is not on that chain after all: forget our confirmation so the next tap switches for real.
@@ -458,9 +486,27 @@ export function isNoSessionError(e: unknown): boolean {
   return false;
 }
 
+export const wcLog = (msg: string) => {
+  try {
+    console.info(`[hurdle:wc] ${msg}`);
+  } catch {}
+};
+/** Does the SignClient store (what requests are validated against) still hold the provider's active topic? */
+export function topicInStore(provider: WcProvider): boolean {
+  const t = provider.session?.topic;
+  if (!t) return false;
+  try {
+    provider.signer?.client?.session?.get?.(t);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Drop a dead WalletConnect session locally: remove it from the client store, then disconnect wagmi. Nothing is sent to the wallet. */
-export async function dropStaleSession(provider: WcProvider | undefined, config: Config | undefined = boundConfig) {
+export async function dropStaleSession(provider: WcProvider | undefined, tag = "?", config: Config | undefined = boundConfig) {
   const topic = provider?.session?.topic;
+  wcLog(`dropStaleSession tag=${tag} topic=${topic?.slice(0, 8) ?? "none"} from=${(new Error().stack ?? "").split("\n").slice(2, 5).map((l) => l.trim().slice(0, 70)).join(" < ")}`);
   try {
     const client = provider?.signer?.client as unknown as { session?: { delete?: (t: string, r: unknown) => Promise<void> | void }; core?: { pairing?: { pairings?: { delete?: (t: string, r: unknown) => unknown } } } } | undefined;
     if (topic) await client?.session?.delete?.(topic, { code: 6000, message: "User disconnected." });
@@ -485,4 +531,33 @@ export function sessionLooksDead(provider: WcProvider & { session?: { topic?: st
   } catch {
     return true; // SignClient's store throws "No matching key" for an unknown topic
   }
+}
+
+/**
+ * MetaMask keeps every session the dapp ever opened and re-emits chainChanged/accountsChanged to all of them; topics this app
+ * already forgot raise unhandled "No matching key" errors. Before connecting, end every session except the active one (tells the
+ * wallet via wc_sessionDelete, best effort) and forget inactive pairings.
+ */
+export async function purgeOldSessions(provider: WcProvider) {
+  const client = provider.signer?.client as unknown as
+    | { session?: { getAll?: () => { topic: string }[] }; disconnect?: (a: { topic: string; reason: unknown }) => Promise<void>; core?: { pairing?: { getPairings?: () => { topic: string; active?: boolean }[]; disconnect?: (a: { topic: string }) => Promise<void> } } }
+    | undefined;
+  if (!client?.session?.getAll) return;
+  const keep = provider.session?.topic;
+  let ended = 0;
+  for (const s of client.session.getAll()) {
+    if (s.topic === keep) continue;
+    try {
+      await client.disconnect?.({ topic: s.topic, reason: { code: 6000, message: "User disconnected." } });
+      ended++;
+    } catch {}
+  }
+  let pairs = 0;
+  try {
+    for (const pr of client.core?.pairing?.getPairings?.() ?? []) {
+      if (pr.active) continue;
+      await client.core?.pairing?.disconnect?.({ topic: pr.topic }).then(() => pairs++).catch(() => {});
+    }
+  } catch {}
+  if (ended || pairs) wcLog(`purged ${ended} old sessions, ${pairs} pairings (kept ${keep?.slice(0, 8) ?? "none"})`);
 }
