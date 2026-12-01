@@ -1,7 +1,7 @@
 "use client";
 
 import { numberToHex, SwitchChainError, UserRejectedRequestError } from "viem";
-import { getAccount } from "wagmi/actions";
+import { disconnect as wagmiDisconnect, getAccount } from "wagmi/actions";
 import type { Config, CreateConnectorFn } from "wagmi";
 
 /**
@@ -71,7 +71,7 @@ export async function refreshWalletChain(config: Config | undefined = boundConfi
     if (connector.type === "walletConnect") {
       // The provider's chainId is local; trust it only when the wallet's session covers that chain.
       const have = sessionChainIds(provider);
-      real = provider.chainId && (!have.length || have.includes(provider.chainId)) ? provider.chainId : have[0];
+      real = provider.chainId && (!have.length || have.includes(provider.chainId) || isConfirmedChain(provider, provider.chainId)) ? provider.chainId : have[0];
     }
     else if (connector.type === "metaMask") real = await readSdkChain(() => connector.getProvider());
     else {
@@ -118,6 +118,11 @@ async function wake() {
       const relayer = w.provider.signer?.client?.core?.relayer;
       if (relayer && relayer.connected === false) await relayer.restartTransport?.();
     } catch {}
+    if (sessionLooksDead(w.provider as never)) {
+      watched.delete(w);
+      await dropStaleSession(w.provider);
+      continue;
+    }
     if (boundConfig) void refreshWalletChain(boundConfig).catch(() => {});
   }
 }
@@ -276,12 +281,26 @@ const isRejected = (e: any) => e?.code === 4001 || /user rejected|rejected the r
  * (UniversalProvider alone only flips its local default chain, which looked like success in 1 ms and left MetaMask on mainnet).
  * On 4902 it sends wallet_addEthereumChain with the full chain params. Success means the session now covers `chainId`.
  */
+/** Chains the wallet itself confirmed per WalletConnect session topic (its reply to our switch/add request, or its own chainChanged event). */
+const confirmed = new Map<string, Set<number>>();
+const markConfirmed = (topic: string | undefined, id: number) => {
+  if (!topic || !id) return;
+  (confirmed.get(topic) ?? confirmed.set(topic, new Set()).get(topic)!).add(id);
+};
+export const isConfirmedChain = (provider: WcProvider, id: number) => Boolean(provider.session?.topic && confirmed.get(provider.session.topic)?.has(id));
+export const forgetConfirmedChain = (provider: WcProvider, id?: number) => {
+  const t = provider.session?.topic;
+  if (!t) return;
+  if (id === undefined) confirmed.delete(t);
+  else confirmed.get(t)?.delete(id);
+};
+
 export async function realSwitchWalletConnect(provider: WcProvider, chainId: number): Promise<void> {
   const topic = provider.session?.topic;
   const client = provider.signer?.client;
   if (!topic || !client?.request) throw new WalletReconnectNeeded();
   const have = sessionChainIds(provider);
-  if (have.includes(chainId) && provider.chainId === chainId) return;
+  if ((have.includes(chainId) || isConfirmedChain(provider, chainId)) && provider.chainId === chainId) return;
   const via = have.includes(provider.chainId ?? -1) ? (provider.chainId as number) : (have[0] ?? 1);
   const send = (method: string, params: unknown[]) => client.request!({ topic, chainId: `eip155:${via}`, request: { method, params } });
   const hex = numberToHex(chainId);
@@ -301,11 +320,9 @@ export async function realSwitchWalletConnect(provider: WcProvider, chainId: num
         await within(send("wallet_addEthereumChain", [HURDLE_CHAIN_PARAMS(chain)]));
       }
     }
-    // Only believe the wallet: wait until the session itself covers the chain.
-    while (!sessionChainIds(provider).includes(chainId)) {
-      if (Date.now() > deadline) throw timeout();
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    // The wallet answered over the relay (or the session already covers the chain): that is its confirmation. Some wallets
+    // switch without ever sending session_update, so the session is not required to change.
+    markConfirmed(topic, chainId);
   } catch (e) {
     if (isRejected(e) && !(e instanceof UserRejectedRequestError)) throw new UserRejectedRequestError(e as Error);
     throw e;
@@ -327,6 +344,10 @@ export function isWrongNetworkError(e: unknown): boolean {
   return false;
 }
 
+const capTx = <T,>(p: Promise<T>): Promise<T> => {
+  let t: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<never>((_, rej) => (t = setTimeout(() => rej(new StaleWalletSession()), WC_REQUEST_TIMEOUT_MS.tx)))]).finally(() => clearTimeout(t));
+};
 export function patchWalletConnectProvider(provider: WcProvider) {
   const p = provider as WcProvider & { __hurdlePatched?: boolean; switchEthereumChain?: (id: number) => void };
   if (p.__hurdlePatched) return;
@@ -336,6 +357,15 @@ export function patchWalletConnectProvider(provider: WcProvider) {
       (p.signer as unknown as { setDefaultChain?: (c: string) => void } | undefined)?.setDefaultChain?.(`eip155:${id}`);
     } catch {}
   };
+  try {
+    (p.signer?.client as unknown as { on?: (e: string, f: (x: any) => void) => void } | undefined)?.on?.("session_event", (ev) => {
+      const name = ev?.params?.event?.name;
+      if (name !== "chainChanged" || (p.session?.topic && ev?.topic && ev.topic !== p.session.topic)) return;
+      const raw = String(ev?.params?.event?.data ?? "");
+      const n = raw.startsWith("0x") ? parseInt(raw, 16) : Number(raw.split(":").pop());
+      if (Number.isFinite(n) && n > 0) markConfirmed(p.session?.topic, n);
+    });
+  } catch {}
   const orig = p.request.bind(p) as (a: { method: string; params?: unknown[] }, e?: unknown) => Promise<unknown>;
   p.request = async (args: { method: string; params?: unknown[] }, expiry?: unknown) => {
     repairNamespace(p as never);
@@ -349,11 +379,21 @@ export function patchWalletConnectProvider(provider: WcProvider) {
       const tx = (args.params?.[0] ?? {}) as { chainId?: string | number };
       const target = tx.chainId ? Number(tx.chainId) : (p.chainId as number | undefined);
       const have = sessionChainIds(p);
-      if (target && have.length && !have.includes(target)) await realSwitchWalletConnect(p, target);
+      if (target && have.length && !have.includes(target) && !isConfirmedChain(p, target)) await realSwitchWalletConnect(p, target);
     }
     try {
-      return await orig(args, expiry);
+      return await (args.method === "eth_sendTransaction" ? capTx(orig(args, expiry)) : orig(args, expiry));
     } catch (err) {
+      if (err instanceof StaleWalletSession) {
+        await dropStaleSession(p);
+        throw err;
+      }
+      if (isNoSessionError(err)) {
+        await dropStaleSession(p);
+        throw new StaleWalletSession();
+      }
+      // The wallet says it is not on that chain after all: forget our confirmation so the next tap switches for real.
+      if (args.method === "eth_sendTransaction" && isWrongNetworkError(err)) forgetConfirmedChain(p);
       if (/namespace|not approved|not configured/i.test(String((err as Error)?.message ?? err)) && !/user rejected/i.test(String((err as Error)?.message))) {
         if (repairNamespace(p as never)) {
           try {
@@ -367,4 +407,56 @@ export function patchWalletConnectProvider(provider: WcProvider) {
       throw err;
     }
   };
+}
+
+// ---- stale WalletConnect sessions (MetaMask dropped the topic, the app still holds it) ----
+
+export const WC_REQUEST_TIMEOUT_MS = { tx: 45_000 };
+export class StaleWalletSession extends Error {
+  constructor() {
+    super("MetaMask lost this connection. Tap Connect to link it again.");
+    this.name = "StaleWalletSession";
+  }
+}
+export function isStaleSession(e: unknown): boolean {
+  for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) if (x instanceof StaleWalletSession || x.name === "StaleWalletSession") return true;
+  return false;
+}
+/** MetaMask mobile answers {code: 1, message: "Invalid Id"} for a topic it no longer has (metamask-mobile#10074). */
+export function isNoSessionError(e: unknown): boolean {
+  for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) {
+    const msg = String(x.message ?? x.details ?? x.shortMessage ?? "");
+    if (x.code === 1 && /invalid id/i.test(msg)) return true;
+    if (/invalid id|no matching key|session.*(not found|doesn.t exist|expired)|topic.*(not found|expired)/i.test(msg) && !/user rejected/i.test(msg)) return true;
+  }
+  return false;
+}
+
+/** Drop a dead WalletConnect session locally: remove it from the client store, then disconnect wagmi. Nothing is sent to the wallet. */
+export async function dropStaleSession(provider: WcProvider | undefined, config: Config | undefined = boundConfig) {
+  const topic = provider?.session?.topic;
+  try {
+    const client = provider?.signer?.client as unknown as { session?: { delete?: (t: string, r: unknown) => Promise<void> | void }; core?: { pairing?: { pairings?: { delete?: (t: string, r: unknown) => unknown } } } } | undefined;
+    if (topic) await client?.session?.delete?.(topic, { code: 6000, message: "User disconnected." });
+  } catch {}
+  try {
+    if (provider?.signer) (provider.signer as unknown as { session?: unknown }).session = undefined;
+  } catch {}
+  if (topic) confirmed.delete(topic);
+  try {
+    if (config?.state) await wagmiDisconnect(config);
+  } catch {}
+}
+
+/** True if the session's `expiry` (unix seconds) has passed, or the client no longer has the topic. */
+export function sessionLooksDead(provider: WcProvider & { session?: { topic?: string; expiry?: number } }): boolean {
+  const s = provider.session;
+  if (!s?.topic) return false;
+  if (typeof s.expiry === "number" && s.expiry * 1000 < Date.now()) return true;
+  try {
+    provider.signer?.client?.session?.get?.(s.topic);
+    return false;
+  } catch {
+    return true; // SignClient's store throws "No matching key" for an unknown topic
+  }
 }
