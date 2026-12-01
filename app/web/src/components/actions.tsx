@@ -131,8 +131,8 @@ function ConnectPrompt({ tab, vault, pool }: { tab: Tab; vault: VaultSummary; po
   const dep = tab === "deposit" ? depositStatus(vault, now, pool ? markPrice(pool) : 0) : null;
   return (
     <div className="space-y-4">
-      {dep && <Note tone={dep.tone}>{dep.text}</Note>}
-      <ConnectButton label="Connect wallet" showBalance={false} />
+      {dep && (dep.tone === "info" ? <p className="px-1 text-[12.5px] text-ink-2">{dep.opensIn ?? dep.text}</p> : <Note tone={dep.tone}>{dep.text}</Note>)}
+      <div className="[&>div]:w-full [&_button]:w-full [&_button]:text-center"><ConnectButton label="Connect wallet" showBalance={false} /></div>
     </div>
   );
 }
@@ -221,7 +221,7 @@ function DepositPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState })
 
   return (
     <div className="space-y-4">
-      {status?.blocked && <Note tone={status.tone}>{status.text}</Note>}
+      {status?.blocked && !status.opensIn && (status.tone === "info" ? <p className="px-1 text-[12.5px] text-ink-2">{status.text}</p> : <Note tone={status.tone}>{status.text}</Note>)}
       <Field id="dep-amt" label="Shares" hint={supply > 0n ? <button type="button" className="underline-offset-2 hover:underline" onClick={() => setAmt(formatUnits(roomShares > 0n && roomShares < ONE_SHARE ? roomShares : SUGGEST_SHARES, BOND.decimals))}>use {roomShares > 0n && roomShares < ONE_SHARE ? "max" : formatUnits(SUGGEST_SHARES, BOND.decimals)}</button> : undefined}>
         <input id="dep-amt" inputMode="decimal" placeholder={formatUnits(SUGGEST_SHARES, BOND.decimals)} className={inputCls} value={amt} onChange={(x) => setAmt(x.target.value.replace(/[^0-9.]/g, ""))} />
       </Field>
@@ -233,7 +233,7 @@ function DepositPanel({ vault, pool }: { vault: VaultSummary; pool: PoolState })
       {(need0 || need1) && <Note tone="info">Not enough {need0 && need1 ? `${t0.symbol} and ${TOKENS.token1.symbol}` : need0 ? t0.symbol : TOKENS.token1.symbol}.{native && need0 ? " Get Unichain Sepolia ETH from a faucet." : ""}</Note>}
       {(need0 || need1) && !(native && need0 && !need1) && <Faucet />}
       <button className={btn.primary + " w-full"} disabled={tx.busy || !shares || !q || blocked || need0 || need1} onClick={deposit}>
-        {!shares ? "Enter shares" : blocked ? "Deposit unavailable" : "Deposit"}
+        {status?.opensIn ?? (!shares ? "Enter shares" : blocked ? "Deposit unavailable" : "Deposit")}
       </button>
       <TxStatus state={tx.state} />
       <Disclosure>

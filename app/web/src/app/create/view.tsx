@@ -4,7 +4,7 @@ import { ConnectButton } from "@rainbow-me/rainbowkit";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { decodeEventLog, isAddress, maxUint256, parseUnits, type Address } from "viem";
+import { decodeEventLog, formatUnits, isAddress, maxUint256, parseUnits, type Address } from "viem";
 import { useAccount, useReadContracts } from "wagmi";
 import { erc20Abi, factoryAbi, vaultAbi } from "@/shared/abis";
 import { ADDR, BOND, CHAIN_ID, POOL_KEY, V7_FACTORY, WETH_IS_0, txUrl } from "@/lib/chain";
@@ -14,7 +14,7 @@ import { bondToUsd, usdPerEthFromTick } from "@/lib/math";
 import { TxStatus, useTx } from "@/lib/tx";
 import type { PoolState, VaultSummary } from "@/lib/types";
 import { PostBondForm, RebalanceForm } from "@/components/actions";
-import { Address as Addr, Disclosure, Note, Skeleton, btn, inputCls } from "@/components/ui";
+import { Address as Addr, Balance, Disclosure, Note, Skeleton, btn, inputCls } from "@/components/ui";
 import { VaultNameField } from "@/components/vault-name-field";
 import { NAME_MAX, cleanName, pendingName, setPendingName } from "@/lib/vault-names";
 import { IconArrow, IconCheck } from "@/components/icons";
@@ -74,7 +74,7 @@ export function CreateView() {
       {!(vault && isAddress(vault)) && <ResumeBanner />}
       <Steps vault={vault && isAddress(vault) ? vault : null} />
       {!address && (
-        <div className="mt-6">
+        <div className="mt-6 [&>div]:w-full [&_button]:w-full [&_button]:text-center">
           <ConnectButton label="Connect wallet" showBalance={false} />
         </div>
       )}
@@ -98,12 +98,12 @@ function ResumeBanner() {
 
 const STEP_TITLES = ["Set the terms", "Post a bond", "First deposit", "Deploy a range"];
 
-/** Progress dots: done steps filled, the current one a wide pill. */
+/** Progress: four equal segments. Done steps are solid, the current one is full ink, the rest are a visible track. */
 function Dots({ at }: { at: number }) {
   return (
     <div className="mt-6 flex items-center gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={Math.min(at + 1, 4)} aria-label={`Step ${Math.min(at + 1, 4)} of 4`}>
       {STEP_TITLES.map((t, i) => (
-        <span key={t} className={`h-1.5 rounded-full transition-[width,background-color] duration-300 ${i === at ? "w-8 bg-ink" : i < at ? "w-1.5 bg-ink" : "w-1.5 bg-bg-3"}`} />
+        <span key={t} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${i === at ? "bg-ink" : i < at ? "bg-ink-2" : "bg-line-2"}`} />
       ))}
     </div>
   );
@@ -197,9 +197,9 @@ function CreateForm() {
       <Disclosure label="Advanced">
         <NumField id="c-dev" label="Max tick deviation" unit="ticks" value={p.dev} onChange={set("dev")} err={val.errs.dev} />
       </Disclosure>
-      <button
+      {address && <button
         className={btn.primary + " w-full sm:w-auto"}
-        disabled={!val.ok || tx.busy || !address}
+        disabled={!val.ok || tx.busy}
         onClick={async () => {
           setPendingName(cleanName(name));
           const rc = await tx.run("Create vault", { address: V7_FACTORY ?? ADDR.factory, abi: factoryAbi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch] });
@@ -219,7 +219,7 @@ function CreateForm() {
         }}
       >
         Create vault <IconArrow size={16} />
-      </button>
+      </button>}
       <TxStatus state={tx.state} />
       {lost && (
         <Note tone="warn">
@@ -281,12 +281,12 @@ function FirstDeposit({ v, pool }: { v: VaultSummary; pool: PoolState }) {
         <div>
           <label htmlFor="fd-0" className="text-[13px] font-medium">mUSDC</label>
           <input id="fd-0" inputMode="decimal" className={inputCls + " mt-1.5"} value={a0s} onChange={(e) => setA0(e.target.value.replace(/[^0-9.]/g, ""))} />
-          <p className="num mt-1 text-[12px] text-ink-2">balance {fmtToken(b0, 6)}</p>
+          {address && <Balance onPick={b0 > 0n ? () => setA0(formatUnits(b0, 6)) : undefined}>{fmtToken(b0, 6)}</Balance>}
         </div>
         <div>
           <label htmlFor="fd-1" className="text-[13px] font-medium">mWETH</label>
           <input id="fd-1" inputMode="decimal" className={inputCls + " mt-1.5"} value={a1s} onChange={(e) => setA1(e.target.value.replace(/[^0-9.]/g, ""))} />
-          <p className="num mt-1 text-[12px] text-ink-2">balance {fmtEth(b1)}</p>
+          {address && <Balance onPick={b1 > 0n ? () => setA1(formatUnits(b1, 18)) : undefined}>{fmtEth(b1)}</Balance>}
         </div>
       </div>
       <div className="rows rounded-2xl bg-bg-2 px-4 text-[13.5px]">

@@ -2,7 +2,7 @@
 
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { maxUint256, parseUnits } from "viem";
+import { formatUnits, maxUint256, parseUnits } from "viem";
 import { useAccount, useReadContracts } from "wagmi";
 import { erc20Abi, swapRouterAbi } from "@/shared/abis";
 import { ADDR, CHAIN_ID, MAX_SQRT_PRICE, MIN_SQRT_PRICE, POOL_KEY, USDC_TOKEN, WETH_IS_0, WETH_TOKEN } from "@/lib/chain";
@@ -11,7 +11,7 @@ import { fmtNum, fmtToken } from "@/lib/format";
 import { usdPerEthFromSqrt, usdPerEthFromTick } from "@/lib/math";
 import { TxStatus, useTx } from "@/lib/tx";
 import { ParChart } from "@/components/par-chart";
-import { Disclosure, Note, Skeleton, btn } from "@/components/ui";
+import { Balance, Disclosure, Note, Skeleton, btn } from "@/components/ui";
 import { IconSwap } from "@/components/icons";
 
 const DEV = 50; // the deployed vaults' maxTickDeviation
@@ -183,10 +183,7 @@ function SwapForm({ pool }: { pool: ReturnType<typeof usePool>["data"] | null })
           <input id="sw-amt" inputMode="decimal" placeholder={sellUsdc ? "500" : "0.2"} className="num w-full min-w-0 bg-transparent text-[32px] font-medium tracking-[-0.03em] outline-none placeholder:text-ink-3" value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9.]/g, ""))} />
           <span className="grid h-9 shrink-0 place-items-center rounded-full bg-surface px-3.5 text-[14px] font-medium">{tin.symbol}</span>
         </div>
-        <div className="mt-1 flex justify-between text-[12.5px] text-ink-2">
-          <span className="num">{fmtToken(bal, tin.decimals)} {tin.symbol}</span>
-          {bal > 0n && <button type="button" className="hover:underline" onClick={() => setAmt(fmtToken(bal / 4n, tin.decimals).replace(/,/g, ""))}>25%</button>}
-        </div>
+        {address && <Balance onPick={bal > 0n ? () => setAmt(formatUnits(bal, tin.decimals)) : undefined}>{fmtToken(bal, tin.decimals)} {tin.symbol}</Balance>}
       </div>
       <button type="button" onClick={() => { setSellUsdc((x) => !x); setAmt(""); }} className="relative z-10 mx-auto -my-6 grid h-10 w-10 place-items-center rounded-full bg-surface text-ink shadow-[0_0_0_4px_var(--surface)] transition-[transform,background-color] duration-150 hover:bg-bg-3 active:scale-90" aria-label="Flip direction">
         <IconSwap size={16} className="transition-transform duration-300 ease-[var(--ease-in-out)]" style={{ transform: `rotate(${sellUsdc ? 180 : 0}deg)` }} />
@@ -198,7 +195,7 @@ function SwapForm({ pool }: { pool: ReturnType<typeof usePool>["data"] | null })
       </div>
       {est && Math.abs(est.impact) > 0.02 && <Note tone="warn">This moves the price over 2%. Vault deposits and rebalances pause until it recovers.</Note>}
       {!address ? (
-        <ConnectButton label="Connect to swap" showBalance={false} />
+        <div className="[&>div]:w-full [&_button]:w-full [&_button]:text-center"><ConnectButton label="Connect to swap" showBalance={false} /></div>
       ) : (
         <button className={btn.primary + " w-full"} disabled={tx.busy || !amount} onClick={swap}>
           {!amount ? "Enter an amount" : amount > bal ? `Get test ${tin.symbol} and swap` : "Swap"}

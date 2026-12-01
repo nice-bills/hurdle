@@ -10,6 +10,8 @@ export type DepositStatus = {
   tone: "info" | "warn";
   /** one line, shown at the top of the Deposit tab (also before a wallet is connected) */
   text: string;
+  /** set when the window is the only thing in the way: a short label for the disabled button ("Opens in 49m") */
+  opensIn?: string;
 };
 
 /**
@@ -31,7 +33,7 @@ export function depositStatus(v: VaultSummary, now: number, price: number): Depo
   if (v.fired) {
     // A fired vault takes deposits only while parked (NotParked otherwise); the deficit and capacity gates are skipped.
     if (blockers.includes("notParked")) return { blocked: true, tone: "warn", text: "Closed until this fired vault finishes parking. Anyone can finish it on the Settle tab." };
-    return windowOpen ? null : { blocked: true, tone: "info", text: `Deposits open ${opens}.` };
+    return windowOpen ? null : { blocked: true, tone: "info", text: `Deposits open ${opens}.`, opensIn: `Opens ${opens}` };
   }
 
   const out: string[] = [];
@@ -41,5 +43,6 @@ export function depositStatus(v: VaultSummary, now: number, price: number): Depo
     const d = BigInt(v.deficit);
     out.push(`Paused until the curator repays a ${fmtUsd(bondToUsd(d, price))} bond payout.`);
   }
-  return out.length ? { blocked: true, tone: out.length === 1 && blockers.includes("window") ? "info" : "warn", text: out.join(" ") } : null;
+  const windowOnly = out.length === 1 && blockers.includes("window");
+  return out.length ? { blocked: true, tone: windowOnly ? "info" : "warn", text: out.join(" "), opensIn: windowOnly ? `Opens ${opens}` : undefined } : null;
 }

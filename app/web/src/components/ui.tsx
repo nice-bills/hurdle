@@ -215,6 +215,16 @@ export function Note({ tone = "info", children }: { tone?: "info" | "warn" | "ba
   return <div className={`rounded-2xl px-3.5 py-3 text-[13.5px] leading-snug ${map}`}>{children}</div>;
 }
 
+/** Wallet balance under an input, Uniswap style: small, right-aligned, tap to fill the max. Render only when connected. */
+export function Balance({ children, onPick }: { children: ReactNode; onPick?: () => void }) {
+  const cls = "num mt-1.5 block w-full text-right text-[12px] text-ink-2";
+  return onPick ? (
+    <button type="button" onClick={onPick} className={cls + " hover:text-ink hover:underline"}>{children}</button>
+  ) : (
+    <p className={cls}>{children}</p>
+  );
+}
+
 /** A collapsed "Details" / "Advanced" row: secondary numbers and internals live here, out of the main view. */
 export function Disclosure({ label = "Details", children, className = "" }: { label?: string; children: ReactNode; className?: string }) {
   return (
