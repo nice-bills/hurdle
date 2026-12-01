@@ -31,7 +31,7 @@ abstract contract VaultFixture is Test, Deployers {
     HurdleHook hook;
     HurdleVault vault;
 
-    function setUp() public {
+    function setUp() public virtual {
         vm.warp(1_000_000);
         deployFreshManagerAndRouters();
         deployMintAndApprove2Currencies();
