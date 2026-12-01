@@ -28,7 +28,9 @@ const demoGroup = { groupName: "Testnet, no app switching", wallets: [demoWallet
 // Without a WalletConnect project id only injected (browser-extension) wallets are offered; they need no relay.
 const realGroups = wcId
   ? [
-      { groupName: "Popular", wallets: [metaMaskWallet, rabbyWallet, rainbowWallet, coinbaseWallet, walletConnectWallet] },
+      // RainbowKit builds one WalletConnect provider per WC wallet; they share one session store and a sibling that
+      // never connected can overwrite the active session on its next save. On a phone keep a single WC wallet.
+      { groupName: "Popular", wallets: isMobile ? [metaMaskWallet, rabbyWallet, coinbaseWallet, walletConnectWallet] : [metaMaskWallet, rabbyWallet, rainbowWallet, coinbaseWallet, walletConnectWallet] },
       { groupName: "Other", wallets: [injectedWallet, braveWallet] },
     ]
   : [{ groupName: "Browser wallets", wallets: [injectedWallet, rabbyWallet, braveWallet] }];
