@@ -9,6 +9,8 @@ import { motion } from "motion/react";
 import { HurdleMark, IconChart, IconHome, IconMenu, IconMoon, IconSun, IconSwap, IconVaults, IconX } from "./icons";
 import { useTheme } from "./providers";
 import { D, addrUrl } from "@/lib/chain";
+import { isActive, useTxEntries } from "@/lib/tx-store";
+import { installNetWatch, netDown, useNet } from "@/lib/net";
 
 const NAV = [
   { href: "/vaults", label: "Vaults" },
@@ -83,6 +85,7 @@ export function Header() {
           </button>
         </div>
       </div>
+      <NetBanner />
       {open && (
         <nav id="mobile-nav" aria-label="Main" className="fade-in mx-4 mb-3 rounded-[22px] bg-surface p-2 md:hidden">
           {NAV.map((n) => (
@@ -121,6 +124,47 @@ export function TabBar() {
         </Link>
       ))}
     </nav>
+  );
+}
+
+/** Offline, or 3+ network failures in a row: one slim line under the header until a request gets through again. */
+function NetBanner() {
+  useEffect(() => installNetWatch(), []);
+  const net = useNet();
+  if (!netDown(net)) return null;
+  return (
+    <div role="status" className="fade-in mx-auto flex max-w-[1240px] items-center gap-2 px-4 pb-2 sm:px-6">
+      <span className="flex w-full items-center gap-2 rounded-full bg-bad-soft px-3.5 py-2 text-[13px] font-medium text-bad">
+        <span className="ping-soft h-2 w-2 shrink-0 rounded-full bg-bad" aria-hidden />
+        {net.online ? "Network is slow or offline. Retrying…" : "You're offline. Data and transactions resume when you reconnect."}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A transaction started on another page: a pill above the tab bar (bottom right on desktop) that leads back to it.
+ * Shows while it runs, and once more for its result until the user has seen the card.
+ */
+export function TxPill() {
+  const path = usePathname();
+  const all = useTxEntries().filter((e) => e.path !== path && (isActive(e.state) || !e.seen));
+  if (!all.length) return null;
+  const live = all.filter((e) => isActive(e.state));
+  const e = live[0] ?? all[0];
+  const label = e.state.label ?? "Transaction";
+  const text = live.length
+    ? `${live.length} transaction${live.length > 1 ? "s" : ""} in progress · ${label}`
+    : e.state.phase === "confirmed" ? `${label} confirmed · view` : `${label} failed · view`;
+  const tone = live.length ? "bg-ink text-surface" : e.state.phase === "confirmed" ? "bg-good text-surface" : "bg-bad text-surface";
+  return (
+    <Link
+      href={e.path}
+      className={`tx-card-in fixed bottom-[calc(5.4rem+env(safe-area-inset-bottom))] left-1/2 z-[var(--z-sticky)] flex h-10 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full px-4 text-[13px] font-medium shadow-[0_12px_32px_-12px_oklch(0.2_0.01_270/0.45)] transition-transform duration-150 active:scale-[0.97] md:bottom-6 md:left-auto md:right-6 md:translate-x-0 ${tone}`}
+    >
+      {live.length ? <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-surface/30 border-t-surface" aria-hidden /> : null}
+      <span className="truncate">{text}</span>
+    </Link>
   );
 }
 

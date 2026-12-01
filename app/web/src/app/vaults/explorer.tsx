@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useOverview } from "@/lib/hooks";
+import { netDown, useNet } from "@/lib/net";
 import { fmtNum, fmtUsd } from "@/lib/format";
 import { UnitToggle, markPrice } from "@/lib/unit";
 import type { VaultStatus } from "@/lib/types";
@@ -13,6 +14,7 @@ const FILTERS: ("ALL" | VaultStatus)[] = ["ALL", "ACTIVE", "FROZEN", "FIRED"];
 
 export function VaultsExplorer() {
   const { data, error, isLoading } = useOverview();
+  const net = useNet();
   const [f, setF] = useState<(typeof FILTERS)[number]>("ALL");
   const list = useMemo(() => (data ? data.vaults.filter((v) => f === "ALL" || v.status === f) : []), [data, f]);
   const counts = useMemo(() => {
@@ -59,7 +61,9 @@ export function VaultsExplorer() {
 
       <div className="mt-4">
         {error ? (
-          <Note tone="bad">Could not load vaults: {(error as Error).message}. The RPC may be rate limiting; this page retries every 20 s.</Note>
+          <Note tone="bad">{netDown(net) || /load failed|failed to fetch|network|timed? ?out/i.test((error as Error).message)
+            ? "Can't reach the network. Check your connection; this page retries every 20 s."
+            : `Could not load vaults: ${(error as Error).message}. The chain read failed; this page retries every 20 s.`}</Note>
         ) : isLoading || !data ? (
           <VaultListSkeleton rows={3} />
         ) : list.length ? (

@@ -1,17 +1,19 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
+import { usePathname } from "next/navigation";
 import type { Abi, Address, TransactionReceipt } from "viem";
 import { useAccount } from "wagmi";
 import { getAccount, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { wagmiConfig } from "@/components/providers";
 import { CHAIN_ID, txUrl } from "./chain";
-import { isSwitchTimeout, needsReconnect, refreshWalletChain } from "./wallet-chain";
+import { isSwitchTimeout, isWrongNetworkError, needsReconnect, refreshWalletChain } from "./wallet-chain";
 import { decodeError, type DecodedError } from "./errors";
+import { isActive, isFinal, txStore, useTxEntries } from "./tx-store";
 
 export type TxPhase = "idle" | "simulating" | "signing" | "pending" | "confirmed" | "failed";
-export type TxState = { phase: TxPhase; label?: string; hash?: `0x${string}`; error?: DecodedError };
+export type TxState = { phase: TxPhase; label?: string; hash?: `0x${string}`; error?: DecodedError; /** set on failures worth retrying as-is */ retry?: () => void };
 
 const SIGN_TIMEOUT_MS = 120_000;
 class WalletNoAnswer extends Error {
@@ -29,13 +31,65 @@ function withSignTimeout<T>(p: Promise<T>): Promise<T> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(t));
 }
 
+const SIMULATE_TIMEOUT_MS = 12_000;
+class NetworkSlow extends Error {
+  constructor() {
+    super("The network did not answer in time.");
+    this.name = "NetworkSlow";
+  }
+}
+/** The Check step (simulate) is one RPC call: on a dropped phone network it hung 31 s. Cap it. */
+function withSimTimeout<T>(p: Promise<T>): Promise<T> {
+  let t: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, rej) => {
+    t = setTimeout(() => rej(new NetworkSlow()), SIMULATE_TIMEOUT_MS);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(t));
+}
+
+const IDLE: TxState = { phase: "idle" };
+/**
+ * This call site's tx state, kept in the app-level store (lib/tx-store.ts) so it survives route changes: a run keeps
+ * updating it after the page unmounts, and the card shows again on return. A finished entry is dropped when its page
+ * unmounts after the card has been seen.
+ */
+export function useTxSlot() {
+  const key = useId();
+  const path = usePathname();
+  const pathRef = useRef(path);
+  pathRef.current = path;
+  const entries = useTxEntries();
+  const mine = entries.find((e) => e.key === key && e.path === path);
+  const state = mine?.state ?? IDLE;
+  const setState = useCallback((u: TxState | ((s: TxState) => TxState)) => {
+    const cur = txStore.get(key);
+    const prev = cur?.state ?? IDLE;
+    const next = typeof u === "function" ? u(prev) : u;
+    if (next.phase === "idle") return txStore.drop(key);
+    // the page a run started on owns it, even if the user has since moved elsewhere
+    const startPath = cur && !isFinal(prev) && prev.phase !== "idle" ? cur.path : pathRef.current;
+    txStore.put({ key, path: startPath, state: next, seen: false, at: cur?.at ?? Date.now() });
+  }, [key]);
+  // the card for a finished run is on screen: mark it seen, so the pill elsewhere goes away
+  useEffect(() => {
+    if (mine && isFinal(mine.state) && !mine.seen) txStore.put({ ...mine, seen: true });
+  }, [mine]);
+  // leaving the page after seeing the result: forget it (an active run stays and keeps updating)
+  useEffect(() => () => {
+    const e = txStore.get(key);
+    if (e && e.path === pathRef.current && isFinal(e.state)) txStore.drop(key);
+  }, [key]);
+  return [state, setState] as const;
+}
+
 export type WriteReq = { address: Address; abi: Abi | readonly unknown[]; functionName: string; args?: readonly unknown[]; /** msg.value (native ETH vaults) */ value?: bigint };
 
 /** simulate (decodes custom errors before the wallet opens) → sign → wait, with one shared status line. */
 export function useTx() {
   const qc = useQueryClient();
   const { address } = useAccount();
-  const [state, setState] = useState<TxState>({ phase: "idle" });
+  const [state, setState] = useTxSlot();
+  const runRef = useRef<(label: string, req: WriteReq) => Promise<TransactionReceipt | null>>(async () => null);
 
   const run = useCallback(
     async (label: string, req: WriteReq): Promise<TransactionReceipt | null> => {
@@ -71,7 +125,7 @@ export function useTx() {
           }
         } else {
           setState({ phase: "simulating", label });
-          const sim = await simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never);
+          const sim = await withSimTimeout(simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never));
           setState({ phase: "signing", label });
           hash = await withSignTimeout(writeContract(wagmiConfig, (sim as unknown as { request: never }).request));
         }
@@ -87,8 +141,16 @@ export function useTx() {
         for (const ms of [1500, 4000, 8000, 15000]) setTimeout(() => qc.invalidateQueries(), ms);
         return rc;
       } catch (e) {
+        if (isWrongNetworkError(e)) {
+          setState({ phase: "failed", label, error: { title: "MetaMask is on another network", detail: "Tap the button again to switch to Unichain Sepolia in the wallet, then confirm." } as DecodedError });
+          return null;
+        }
         if (needsReconnect(e)) {
           setState({ phase: "failed", label, error: { title: "Reconnect your wallet", detail: "This wallet session is out of date. Disconnect it from the wallet button, connect again, then retry." } as DecodedError });
+          return null;
+        }
+        if (e instanceof NetworkSlow) {
+          setState({ phase: "failed", label, error: { title: "Network is slow or offline", detail: "The check didn't get an answer in 12 seconds. Nothing was sent. Tap Try again when you have signal." } as DecodedError, retry: () => void runRef.current(label, req) });
           return null;
         }
         if (e instanceof WalletNoAnswer) {
@@ -99,10 +161,11 @@ export function useTx() {
         return null;
       }
     },
-    [qc],
+    [qc, setState],
   );
+  runRef.current = run;
 
-  const busy = state.phase === "simulating" || state.phase === "signing" || state.phase === "pending";
+  const busy = isActive(state);
   return { run, state, busy, reset: () => setState({ phase: "idle" }), connected: Boolean(address) };
 }
 

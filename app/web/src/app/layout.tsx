@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Host_Grotesk, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
-import { Footer, Header, TabBar } from "@/components/shell";
+import { Footer, Header, TabBar, TxPill } from "@/components/shell";
 import { NetworkBar } from "@/components/network-bar";
 import { DemoWalletBar } from "@/components/demo-wallet-bar";
 import { MotionRoot } from "@/components/motion";
@@ -54,6 +54,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </main>
           <Footer />
           <TabBar />
+          <TxPill />
           </MotionRoot>
         </Providers>
       </body>

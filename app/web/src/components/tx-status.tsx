@@ -172,6 +172,16 @@ export function TxStatus({ state, className = "" }: { state: TxState; className?
         </ol>
       )}
 
+      {failed && state.retry && (
+        <button
+          type="button"
+          onClick={state.retry}
+          className="tx-title-in mt-3.5 flex h-10 w-full items-center justify-center rounded-full bg-ink text-[14px] font-medium text-surface transition-transform duration-150 active:scale-[0.97]"
+        >
+          Try again
+        </button>
+      )}
+
       {state.hash && (
         <a
           href={txUrl(state.hash)}

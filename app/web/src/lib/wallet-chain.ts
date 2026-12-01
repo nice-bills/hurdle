@@ -28,7 +28,14 @@ type WcProvider = {
   accounts?: string[];
   request(a: { method: string; params?: unknown[] }): Promise<unknown>;
   persist?: () => void;
-  signer?: { client?: { core?: { relayer?: { connected?: boolean; restartTransport?: () => Promise<void> } } } };
+  session?: { topic?: string; namespaces?: Record<string, { accounts?: string[]; methods?: string[] }> };
+  signer?: {
+    client?: {
+      core?: { relayer?: { connected?: boolean; restartTransport?: () => Promise<void> } };
+      request?: (a: { topic: string; chainId: string; request: { method: string; params?: unknown[] } }) => Promise<unknown>;
+      session?: { get?: (topic: string) => { namespaces?: Record<string, { accounts?: string[] }> } };
+    };
+  };
 };
 type Conn = {
   type: string;
@@ -61,7 +68,11 @@ export async function refreshWalletChain(config: Config | undefined = boundConfi
     const provider = (await connector.getProvider()) as WcProvider | undefined;
     if (!provider) return undefined;
     let real: number | undefined;
-    if (connector.type === "walletConnect") real = provider.chainId;
+    if (connector.type === "walletConnect") {
+      // The provider's chainId is local; trust it only when the wallet's session covers that chain.
+      const have = sessionChainIds(provider);
+      real = provider.chainId && (!have.length || have.includes(provider.chainId)) ? provider.chainId : have[0];
+    }
     else if (connector.type === "metaMask") real = await readSdkChain(() => connector.getProvider());
     else {
       const hex = (await provider.request({ method: "eth_chainId" })) as string;
@@ -154,21 +165,12 @@ export function hardenWalletConnect(create: CreateConnectorFn): CreateConnectorF
           if (/user rejected/i.test(err?.message ?? "") || err?.code === 4001) throw new UserRejectedRequestError(err as Error);
           throw err;
         });
-        const changed = new Promise<void>((resolve) => {
-          const on = ({ chainId }: { chainId?: number }) => {
-            if (chainId === params.chainId) {
-              (config.emitter as any).off("change", on);
-              resolve();
-            }
-          };
-          (config.emitter as any).on("change", on);
-        });
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<never>((_, rej) => {
           timer = setTimeout(() => rej(new SwitchChainError(new SwitchTimeoutError())), timing.switchMs);
         });
         try {
-          await Promise.race([missing, changed, timeout]);
+          await Promise.race([missing, timeout]);
           return chain;
         } catch (err) {
           if (err instanceof UserRejectedRequestError || isSwitchTimeout(err)) throw err;
@@ -257,6 +259,74 @@ export function repairNamespace(provider: WcProvider & { session?: { namespaces?
  *    by a local default-chain update: the wallet already switched, nothing is sent to it;
  *  - request() repairs a namespace without methods, retries once, and otherwise says "Reconnect your wallet".
  */
+/** Chains the wallet's WalletConnect session really covers for this account (from the session's eip155 accounts, fresh from the client store). */
+export function sessionChainIds(provider: WcProvider): number[] {
+  const topic = provider.session?.topic;
+  const fresh = topic ? provider.signer?.client?.session?.get?.(topic) : undefined;
+  const accounts = fresh?.namespaces?.eip155?.accounts ?? provider.session?.namespaces?.eip155?.accounts;
+  if (!Array.isArray(accounts)) return [];
+  return [...new Set(accounts.map((a) => Number(a.split(":")[1])).filter((n) => Number.isFinite(n)))];
+}
+
+const isUnknownChain = (e: any) => e?.code === 4902 || e?.data?.originalError?.code === 4902 || /4902|unrecogni[sz]ed chain|not been added|wasn.t added|unknown chain/i.test(String(e?.message ?? ""));
+const isRejected = (e: any) => e?.code === 4001 || /user rejected|rejected the request/i.test(String(e?.message ?? ""));
+
+/**
+ * A REAL chain switch over WalletConnect. The request goes to the wallet over the relay, on a chain the session already has
+ * (UniversalProvider alone only flips its local default chain, which looked like success in 1 ms and left MetaMask on mainnet).
+ * On 4902 it sends wallet_addEthereumChain with the full chain params. Success means the session now covers `chainId`.
+ */
+export async function realSwitchWalletConnect(provider: WcProvider, chainId: number): Promise<void> {
+  const topic = provider.session?.topic;
+  const client = provider.signer?.client;
+  if (!topic || !client?.request) throw new WalletReconnectNeeded();
+  const have = sessionChainIds(provider);
+  if (have.includes(chainId) && provider.chainId === chainId) return;
+  const via = have.includes(provider.chainId ?? -1) ? (provider.chainId as number) : (have[0] ?? 1);
+  const send = (method: string, params: unknown[]) => client.request!({ topic, chainId: `eip155:${via}`, request: { method, params } });
+  const hex = numberToHex(chainId);
+  const deadline = Date.now() + timing.switchMs;
+  const timeout = () => new SwitchChainError(new SwitchTimeoutError());
+  const within = <T,>(p: Promise<T>) =>
+    Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(timeout()), Math.max(0, deadline - Date.now())))]);
+  try {
+    if (!have.includes(chainId)) {
+      try {
+        await within(send("wallet_switchEthereumChain", [{ chainId: hex }]));
+      } catch (e) {
+        if (isRejected(e)) throw new UserRejectedRequestError(e as Error);
+        if (!isUnknownChain(e)) throw e;
+        const chain = (boundConfig?.chains as any[] | undefined)?.find((c) => c.id === chainId);
+        if (!chain) throw e;
+        await within(send("wallet_addEthereumChain", [HURDLE_CHAIN_PARAMS(chain)]));
+      }
+    }
+    // Only believe the wallet: wait until the session itself covers the chain.
+    while (!sessionChainIds(provider).includes(chainId)) {
+      if (Date.now() > deadline) throw timeout();
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  } catch (e) {
+    if (isRejected(e) && !(e instanceof UserRejectedRequestError)) throw new UserRejectedRequestError(e as Error);
+    throw e;
+  }
+  provider.chainId = chainId;
+  try {
+    provider.persist?.();
+    (provider.signer as unknown as { setDefaultChain?: (c: string) => void } | undefined)?.setDefaultChain?.(`eip155:${chainId}`);
+  } catch {}
+}
+
+const WALLET_WRONG_NETWORK = /unknown account|method is not available|method not available/i;
+/** -32602 "unknown account" / -32601 "method is not available": the wallet's session does not cover the chain we sent to. */
+export function isWrongNetworkError(e: unknown): boolean {
+  for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) {
+    if ((x.code === -32602 || x.code === -32601 || x.code === -32603) && WALLET_WRONG_NETWORK.test(String(x.message ?? x.details ?? ""))) return true;
+    if (WALLET_WRONG_NETWORK.test(String(x.details ?? x.shortMessage ?? ""))) return true;
+  }
+  return false;
+}
+
 export function patchWalletConnectProvider(provider: WcProvider) {
   const p = provider as WcProvider & { __hurdlePatched?: boolean; switchEthereumChain?: (id: number) => void };
   if (p.__hurdlePatched) return;
@@ -269,6 +339,18 @@ export function patchWalletConnectProvider(provider: WcProvider) {
   const orig = p.request.bind(p) as (a: { method: string; params?: unknown[] }, e?: unknown) => Promise<unknown>;
   p.request = async (args: { method: string; params?: unknown[] }, expiry?: unknown) => {
     repairNamespace(p as never);
+    if (args.method === "wallet_switchEthereumChain") {
+      const id = Number(((args.params?.[0] as { chainId?: string | number } | undefined)?.chainId ?? 0) as string);
+      await realSwitchWalletConnect(p, id);
+      return null;
+    }
+    if (args.method === "eth_sendTransaction") {
+      // Never send to a chain the wallet's session does not cover (MetaMask answers -32602 unknown account).
+      const tx = (args.params?.[0] ?? {}) as { chainId?: string | number };
+      const target = tx.chainId ? Number(tx.chainId) : (p.chainId as number | undefined);
+      const have = sessionChainIds(p);
+      if (target && have.length && !have.includes(target)) await realSwitchWalletConnect(p, target);
+    }
     try {
       return await orig(args, expiry);
     } catch (err) {
