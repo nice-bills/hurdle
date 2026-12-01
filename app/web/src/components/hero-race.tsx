@@ -272,9 +272,11 @@ export function HeroRace({ embedded = false }: { embedded?: boolean }) {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-3 pb-3 sm:px-4">
-          <p className={`max-w-[60ch] text-[13px] text-ink-2 ${embedded ? "sr-only" : ""}`}>
+{!embedded && (
+          <p className="max-w-[60ch] text-[13px] text-ink-2">
             Each post is one real <code className="font-mono text-[12px]">settle()</code> on Unichain Sepolia. Cleared: the curator beat par and earns carry. Knocked over: the bond paid depositors back to par.
           </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Link href={v ? `/vaults/${v.address}` : "/vaults"} className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[15px] font-medium text-bg transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.97]">
               Open this vault <IconArrow size={16} />

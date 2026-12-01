@@ -38,7 +38,7 @@ export const fmtPts = (f: number | null | undefined, d = 2) => fmtSignedPct(f, d
 export function Monogram({ name, size = 36 }: { name: string; size?: number }) {
   return (
     <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-bg-2 font-semibold text-ink" style={{ width: size, height: size, fontSize: size * 0.4 }}>
-      {name.replace(/^Vault /, "")[0]?.toUpperCase()}
+      {/^Vault 0x/.test(name) ? "V" : name[0]?.toUpperCase()}
     </span>
   );
 }

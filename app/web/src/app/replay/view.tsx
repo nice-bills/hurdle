@@ -134,13 +134,13 @@ export function ReplayView() {
                 <div key={n} className="card p-4 sm:p-5">
                   <div className="flex items-center gap-2 text-[13px] text-ink-2">
                     <span className="h-2.5 w-2.5 rounded-full" style={{ background: ROLE[n]?.color }} />
-                    {cap(n)} depositors at the end of the week
+                    {cap(n)} vs par, end of week
                   </div>
                   <div className="num mt-1.5 text-[34px] font-medium leading-tight tracking-[-0.035em]"><Num key={id} value={fmtSignedPct(end).replace("%", " pts")} /></div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {/* after a full playback, the claim gets circled by hand (Rough Notation) */}
                     <Annotate key={`${id}-${finished}`} type="box" color={held ? "var(--good)" : "var(--bad)"} show={finished > 0} padding={3} delay={250}>
-                      <Chip tone={held ? "good" : "bad"}>{held ? `Never below par in ${N - 1} settlements` : `Lowest ${fmtSignedPct(worst[n])} vs par`}</Chip>
+                      <Chip tone={held ? "good" : "bad"}>{held ? "Never below par" : `Low ${fmtSignedPct(worst[n])}`}</Chip>
                     </Annotate>
                     {firedAt[n] != null && <Chip tone="bad">Curator fired</Chip>}
                   </div>
@@ -215,7 +215,7 @@ export function ReplayView() {
               </div>
             </section>
 
-            <div className="grid content-start gap-2.5">
+            <div className="hidden content-start gap-2.5 lg:grid">
               {names.map((n) => {
                 const v = p!.vaults[n];
                 const dd = v.depositor - p!.par, nd = v.nav - p!.par;
