@@ -11,7 +11,7 @@ const require = createRequire(join(here, '../package.json'));
 const ts = require('typescript');
 const out = join(here, '.wallet-chain.tmp.mjs');
 writeFileSync(out, ts.transpileModule(readFileSync(join(here, '../src/lib/wallet-chain.ts'), 'utf8'), { compilerOptions: { module: 'esnext', target: 'es2022' } }).outputText);
-const { hardenWalletConnect, timing, isSwitchTimeout, patchWalletConnectProvider, bindWagmiConfig, needsReconnect, isWrongNetworkError, sessionChainIds } = await import(out).finally(() => rmSync(out, { force: true }));
+const { hardenWalletConnect, timing, isSwitchTimeout, patchWalletConnectProvider, bindWagmiConfig, needsReconnect, isWrongNetworkError, sessionChainIds, isNoSessionError, isStaleSession, StaleWalletSession, dropStaleSession, sessionLooksDead, WC_REQUEST_TIMEOUT_MS } = await import(out).finally(() => rmSync(out, { force: true }));
 timing.switchMs = 300;
 
 function rig(behaviour) {
@@ -124,3 +124,18 @@ console.log('ok  -32601/-32602 map to the wrong-network message');
   handlers.forEach((f) => f({ topic: p.session.topic, params: { event: { name: 'chainChanged', data: '0x515' }, chainId: 'eip155:1301' } })); p.chainId = 1301;
   const n = sent.length; await p.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] });
   assert.ok(!sent.slice(n).some((x) => x.request?.method === 'wallet_switchEthereumChain')); console.log('ok  wallet-sent chainChanged 1301 counts as confirmation'); }
+
+// Stale WalletConnect session: MetaMask answers {code: 1, message: "Invalid Id"} for a topic it no longer has.
+assert.ok(isNoSessionError({ code: 1, message: 'Invalid Id' })); assert.ok(isNoSessionError({ cause: { code: 1, message: 'Invalid Id' } }));
+assert.ok(!isNoSessionError(new Error('User rejected the request.'))); console.log('ok  code 1 / Invalid Id recognised as a dead session');
+{ const deleted = []; const { p } = liveWc({ accounts: ['eip155:1:0xabc', 'eip155:1301:0xabc'] }); p.chainId = 1301;
+  p.signer.client.session.delete = async (t) => deleted.push(t);
+  const q = { ...p, __hurdlePatched: false }; q.request = async () => { throw { code: 1, message: 'Invalid Id' }; }; patchWalletConnectProvider(q);
+  await assert.rejects(q.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] }), (e) => isStaleSession(e) && /lost this connection/.test(e.message));
+  assert.deepEqual(deleted, [p.session.topic]); assert.equal(q.signer.session, undefined); console.log('ok  Invalid Id -> session removed locally, "MetaMask lost this connection"'); }
+{ WC_REQUEST_TIMEOUT_MS.tx = 200; const deleted = []; const { p } = liveWc({ accounts: ['eip155:1:0xabc', 'eip155:1301:0xabc'] }); p.chainId = 1301; p.signer.client.session.delete = async (t) => deleted.push(t);
+  const q = { ...p, __hurdlePatched: false }; q.request = () => new Promise(() => {}); patchWalletConnectProvider(q);
+  const t0 = Date.now(); await assert.rejects(q.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] }), (e) => isStaleSession(e));
+  assert.ok(Date.now() - t0 < 1000 && deleted.length === 1); console.log('ok  45 s cap (shrunk) on eth_sendTransaction ends with the reconnect hint'); }
+{ const { p } = liveWc(); assert.equal(sessionLooksDead(p), false); p.session.expiry = Math.floor(Date.now() / 1000) - 5; assert.equal(sessionLooksDead(p), true);
+  p.session.expiry = Math.floor(Date.now() / 1000) + 600; p.signer.client.session.get = () => { throw new Error('No matching key. session topic doesn\'t exist'); }; assert.equal(sessionLooksDead(p), true); console.log('ok  expired or unknown session topic is detected on wake'); }

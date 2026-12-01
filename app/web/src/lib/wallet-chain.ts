@@ -1,7 +1,7 @@
 "use client";
 
 import { numberToHex, SwitchChainError, UserRejectedRequestError } from "viem";
-import { getAccount } from "wagmi/actions";
+import { disconnect as wagmiDisconnect, getAccount } from "wagmi/actions";
 import type { Config, CreateConnectorFn } from "wagmi";
 
 /**
@@ -118,6 +118,11 @@ async function wake() {
       const relayer = w.provider.signer?.client?.core?.relayer;
       if (relayer && relayer.connected === false) await relayer.restartTransport?.();
     } catch {}
+    if (sessionLooksDead(w.provider as never)) {
+      watched.delete(w);
+      await dropStaleSession(w.provider);
+      continue;
+    }
     if (boundConfig) void refreshWalletChain(boundConfig).catch(() => {});
   }
 }
@@ -339,6 +344,10 @@ export function isWrongNetworkError(e: unknown): boolean {
   return false;
 }
 
+const capTx = <T,>(p: Promise<T>): Promise<T> => {
+  let t: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<never>((_, rej) => (t = setTimeout(() => rej(new StaleWalletSession()), WC_REQUEST_TIMEOUT_MS.tx)))]).finally(() => clearTimeout(t));
+};
 export function patchWalletConnectProvider(provider: WcProvider) {
   const p = provider as WcProvider & { __hurdlePatched?: boolean; switchEthereumChain?: (id: number) => void };
   if (p.__hurdlePatched) return;
@@ -373,8 +382,16 @@ export function patchWalletConnectProvider(provider: WcProvider) {
       if (target && have.length && !have.includes(target) && !isConfirmedChain(p, target)) await realSwitchWalletConnect(p, target);
     }
     try {
-      return await orig(args, expiry);
+      return await (args.method === "eth_sendTransaction" ? capTx(orig(args, expiry)) : orig(args, expiry));
     } catch (err) {
+      if (err instanceof StaleWalletSession) {
+        await dropStaleSession(p);
+        throw err;
+      }
+      if (isNoSessionError(err)) {
+        await dropStaleSession(p);
+        throw new StaleWalletSession();
+      }
       // The wallet says it is not on that chain after all: forget our confirmation so the next tap switches for real.
       if (args.method === "eth_sendTransaction" && isWrongNetworkError(err)) forgetConfirmedChain(p);
       if (/namespace|not approved|not configured/i.test(String((err as Error)?.message ?? err)) && !/user rejected/i.test(String((err as Error)?.message))) {
@@ -390,4 +407,56 @@ export function patchWalletConnectProvider(provider: WcProvider) {
       throw err;
     }
   };
+}
+
+// ---- stale WalletConnect sessions (MetaMask dropped the topic, the app still holds it) ----
+
+export const WC_REQUEST_TIMEOUT_MS = { tx: 45_000 };
+export class StaleWalletSession extends Error {
+  constructor() {
+    super("MetaMask lost this connection. Tap Connect to link it again.");
+    this.name = "StaleWalletSession";
+  }
+}
+export function isStaleSession(e: unknown): boolean {
+  for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) if (x instanceof StaleWalletSession || x.name === "StaleWalletSession") return true;
+  return false;
+}
+/** MetaMask mobile answers {code: 1, message: "Invalid Id"} for a topic it no longer has (metamask-mobile#10074). */
+export function isNoSessionError(e: unknown): boolean {
+  for (let x: any = e, i = 0; x && i < 6; x = x.cause, i++) {
+    const msg = String(x.message ?? x.details ?? x.shortMessage ?? "");
+    if (x.code === 1 && /invalid id/i.test(msg)) return true;
+    if (/invalid id|no matching key|session.*(not found|doesn.t exist|expired)|topic.*(not found|expired)/i.test(msg) && !/user rejected/i.test(msg)) return true;
+  }
+  return false;
+}
+
+/** Drop a dead WalletConnect session locally: remove it from the client store, then disconnect wagmi. Nothing is sent to the wallet. */
+export async function dropStaleSession(provider: WcProvider | undefined, config: Config | undefined = boundConfig) {
+  const topic = provider?.session?.topic;
+  try {
+    const client = provider?.signer?.client as unknown as { session?: { delete?: (t: string, r: unknown) => Promise<void> | void }; core?: { pairing?: { pairings?: { delete?: (t: string, r: unknown) => unknown } } } } | undefined;
+    if (topic) await client?.session?.delete?.(topic, { code: 6000, message: "User disconnected." });
+  } catch {}
+  try {
+    if (provider?.signer) (provider.signer as unknown as { session?: unknown }).session = undefined;
+  } catch {}
+  if (topic) confirmed.delete(topic);
+  try {
+    if (config?.state) await wagmiDisconnect(config);
+  } catch {}
+}
+
+/** True if the session's `expiry` (unix seconds) has passed, or the client no longer has the topic. */
+export function sessionLooksDead(provider: WcProvider & { session?: { topic?: string; expiry?: number } }): boolean {
+  const s = provider.session;
+  if (!s?.topic) return false;
+  if (typeof s.expiry === "number" && s.expiry * 1000 < Date.now()) return true;
+  try {
+    provider.signer?.client?.session?.get?.(s.topic);
+    return false;
+  } catch {
+    return true; // SignClient's store throws "No matching key" for an unknown topic
+  }
 }

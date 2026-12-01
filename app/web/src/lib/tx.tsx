@@ -8,7 +8,8 @@ import { useAccount } from "wagmi";
 import { getAccount, simulateContract, switchChain, waitForTransactionReceipt, writeContract } from "wagmi/actions";
 import { wagmiConfig } from "@/components/providers";
 import { CHAIN_ID, txUrl } from "./chain";
-import { isSwitchTimeout, isWrongNetworkError, needsReconnect, refreshWalletChain } from "./wallet-chain";
+import { useConnectModal } from "@rainbow-me/rainbowkit";
+import { isStaleSession, isSwitchTimeout, isWrongNetworkError, needsReconnect, refreshWalletChain } from "./wallet-chain";
 import { decodeError, type DecodedError } from "./errors";
 import { isActive, isFinal, txStore, useTxEntries } from "./tx-store";
 
@@ -92,6 +93,9 @@ export function useTx(name?: string) {
   const { address } = useAccount();
   const [state, setState] = useTxSlot(name);
   const runRef = useRef<(label: string, req: WriteReq) => Promise<TransactionReceipt | null>>(async () => null);
+  const { openConnectModal } = useConnectModal();
+  const connectRef = useRef<(() => void) | undefined>(undefined);
+  connectRef.current = openConnectModal;
 
   const run = useCallback(
     async (label: string, req: WriteReq): Promise<TransactionReceipt | null> => {
@@ -143,6 +147,12 @@ export function useTx(name?: string) {
         for (const ms of [1500, 4000, 8000, 15000]) setTimeout(() => qc.invalidateQueries(), ms);
         return rc;
       } catch (e) {
+        if (isStaleSession(e)) {
+          // MetaMask dropped this WalletConnect session (the lib already removed it locally): the retry button opens the connect modal.
+          setState({ phase: "failed", label, error: { title: "MetaMask lost this connection", detail: "Tap Connect to link it again." } as DecodedError, retry: () => connectRef.current?.() });
+          setTimeout(() => connectRef.current?.(), 300);
+          return null;
+        }
         if (isWrongNetworkError(e)) {
           setState({ phase: "failed", label, error: { title: "MetaMask is on another network", detail: "Tap the button again to switch to Unichain Sepolia in the wallet, then confirm." } as DecodedError });
           return null;
