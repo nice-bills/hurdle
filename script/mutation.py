@@ -80,7 +80,7 @@ def classify(rc, out):
         m = re.match(r"Ran \d+ tests? for (\S+)", line)
         if m:
             suite = m.group(1).split("/")[-1]
-        m = re.match(r"\[FAIL.*?\]\s+(\w+)\(", line) or re.match(r"\[FAIL\]\s+(\w+)\(", line)
+        m = re.match(r"\[FAIL.*\]\s+(\w+)\(", line)
         if m:
             return "killed", f"{suite.replace('.t.sol:', ':')}.{m.group(1)}"
     if rc == 0:

@@ -39,7 +39,6 @@ M038	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_ov
 M039	survived		50
 M040	killed	Audit2Regression:Audit2Regression.test_F_settleTiming	32
 M041	survived		57
-M042	invalid	compile error	2
 M043	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	37
 M044	killed	Audit3Regression:Audit3Regression.test_A_noiseDoesNotDrainCurator_overEpochs	35
 M045	survived		51
@@ -138,7 +137,6 @@ M137	survived		58
 M138	killed	BackedCurator:BackedCuratorTest.test_twoStepOperatorTransfer	23
 M139	survived		41
 M140	survived		41
-M141	invalid	compile error	0
 M142	killed	HurdleHook:HurdleHookTest.test_twapExactBetweenRingEntries	33
 M143	killed	V3Features:V3Features.test_rebalanceRevertsWhenShortAndLongTwapDisagree	26
 M144	killed	HurdleHook:HurdleHookTest.test_twapTickRevertsOnYoungPool	26
@@ -153,7 +151,6 @@ M152	killed	HurdleHook:HurdleHookTest.test_positiveNonIntegerMeanTruncates	33
 M153	killed	Audit2Regression:Audit2Regression.test_7_washBeforeSettleDoesNotChangeBench	31
 M154	killed	HurdleHook:HurdleHookTest.test_consultRevertsWithoutEnoughHistory	39
 M155	killed	AuditV7PoC:V7MissingTransferEventsPoC.test_poc_settlerBountyMintedWithoutTransferEvent	29
-M156	invalid	compile error	0
 M157	killed	Audit2Regression:Audit2Regression.test_K_firedParksNotCapped	34
 M158	survived		53
 M159	survived		62
