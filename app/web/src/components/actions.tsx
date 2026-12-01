@@ -4,7 +4,7 @@ import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { useMemo, useState, type ReactNode } from "react";
 import { formatUnits, maxUint256, parseUnits, type Address } from "viem";
 import { useAccount, useBalance, useReadContracts } from "wagmi";
-import { erc20Abi, vaultAbi } from "@/shared/abis";
+import { backedCuratorAbi, erc20Abi, vaultAbi } from "@/shared/abis";
 import { ADDR, BOND, CHAIN_ID, isNativeVaultPool, MAX_REBALANCES, SETTLER_BOUNTY_BPS, TOKENS, maxUsableTick, minUsableTick } from "@/lib/chain";
 import { fmtDuration, fmtEth, fmtToken, fmtUsd } from "@/lib/format";
 import { alignTick, bondToUsd, tickFromUsd, usdPerEthFromTick } from "@/lib/math";
@@ -17,9 +17,10 @@ import { RangeBar } from "./range-bar";
 import { Disclosure, Note, Segmented, btn, inputCls, useNow } from "./ui";
 import { IconBack } from "./icons";
 import { VaultNameField } from "./vault-name-field";
+import { BackPanel, useIsBacked } from "./back-panel";
 import { Countdown } from "./motion";
 
-type Tab = "deposit" | "withdraw" | "settle" | "curator";
+type Tab = "deposit" | "withdraw" | "back" | "settle" | "curator";
 
 /** 1.0 share = 1.0 token1 (shares are minted 1:1 in bond-unit wei); suggested deposit: 0.1 mWETH (v4) or 100 mUSDC (v5). */
 const ONE_SHARE = 10n ** BigInt(BOND.decimals);
@@ -66,6 +67,7 @@ export function ActionPanel({ vault, pool }: { vault: VaultSummary; pool: PoolSt
   const isCurator = Boolean(address && address.toLowerCase() === vault.curator.toLowerCase());
   const now = useNow(1000);
   const e = epochInfo(vault, now);
+  const isBacked = useIsBacked(vault.address, vault.curator);
   const [tab, setTab] = useState<Tab>(isCurator ? "curator" : "deposit");
   const due = e.due && !vault.fired;
   const manage = tab === "settle" || tab === "curator";
@@ -87,7 +89,7 @@ export function ActionPanel({ vault, pool }: { vault: VaultSummary; pool: PoolSt
             value={tab}
             onChange={setTab}
             className="flex-1"
-            options={[{ v: "deposit" as Tab, label: "Deposit" }, { v: "withdraw" as Tab, label: "Withdraw" }]}
+            options={[{ v: "deposit" as Tab, label: "Deposit" }, { v: "withdraw" as Tab, label: "Withdraw" }, ...(isBacked ? [{ v: "back" as Tab, label: "Back" }] : [])]}
           />
         )}
         <button
@@ -116,6 +118,8 @@ export function ActionPanel({ vault, pool }: { vault: VaultSummary; pool: PoolSt
           <DepositPanel vault={vault} pool={pool} />
         ) : tab === "withdraw" ? (
           <WithdrawPanel vault={vault} pool={pool} />
+        ) : tab === "back" ? (
+          <BackPanel vault={vault} pool={pool} />
         ) : tab === "settle" ? (
           <SettlePanel vault={vault} />
         ) : (
@@ -378,7 +382,8 @@ export function rangeForPreset(w: number | null, tick: number, spacing: number =
   return { lo: alignTick(Math.min(t1, t2), spacing, "floor"), hi: alignTick(Math.max(t1, t2), spacing, "ceil") };
 }
 
-export function RebalanceForm({ vault, pool, onDone, deployLabel = "Rebalance" }: { vault: VaultSummary; pool: PoolState; onDone?: () => void; deployLabel?: string }) {
+/** `via`: the vault's curator is a BackedCurator at this address; the operator's rebalance goes through it. */
+export function RebalanceForm({ vault, pool, onDone, deployLabel = "Rebalance", via }: { vault: VaultSummary; pool: PoolState; onDone?: () => void; deployLabel?: string; via?: Address }) {
   const tx = useTx("rebalance");
   const spacing = 10;
   const [preset, setPreset] = useState<string>("10");
@@ -429,11 +434,11 @@ export function RebalanceForm({ vault, pool, onDone, deployLabel = "Rebalance" }
         disabled={tx.busy || !range || blockers.length > 0}
         onClick={async () => {
           const rc = await tx.run("Rebalance", {
-            address: vault.address as Address,
-            abi: vaultAbi,
+            address: (via ?? vault.address) as Address,
+            abi: via ? backedCuratorAbi : vaultAbi,
             functionName: "rebalance",
             args: guard ? [range!.lo, range!.hi, 200] : [range!.lo, range!.hi],
-          });
+          } as never);
           if (rc) onDone?.();
         }}
       >
