@@ -73,7 +73,7 @@ function wcProvider({ withRpc = true, sessionMethods } = {}) {
 
 // Real WalletConnect chain switch: the request must reach the wallet; local success is not success.
 function liveWc({ accounts = ['eip155:1:0xabc'], onRequest } = {}) {
-  const store = { topic: 't', namespaces: { eip155: { accounts: [...accounts], methods: ['eth_sendTransaction', 'wallet_switchEthereumChain', 'wallet_addEthereumChain'] } } };
+  const store = { topic: 't' + Math.random(), namespaces: { eip155: { accounts: [...accounts], methods: ['eth_sendTransaction', 'wallet_switchEthereumChain', 'wallet_addEthereumChain'] } } };
   const sent = [];
   const client = { session: { get: () => store }, request: async (a) => { sent.push(a); return onRequest ? onRequest(a, store) : null; } };
   const rpc = { namespace: { methods: ['eth_sendTransaction'] }, request: () => Promise.resolve('0xorig') };
@@ -86,9 +86,9 @@ const SW = [{ chainId: '0x515' }];
 { const { p, sent, store } = liveWc({ onRequest: (a, st) => { if (a.request.method === 'wallet_switchEthereumChain') setTimeout(() => st.namespaces.eip155.accounts.push('eip155:1301:0xabc'), 150); return null; } });
   assert.equal(await p.request({ method: 'wallet_switchEthereumChain', params: SW }), null);
   assert.equal(sent[0].chainId, 'eip155:1'); assert.equal(sent[0].request.method, 'wallet_switchEthereumChain'); assert.deepEqual(sent[0].request.params, SW);
-  assert.equal(p.chainId, 1301); assert.ok(sessionChainIds(p).includes(1301)); console.log('ok  WC switch is sent to the wallet and waits for the session to cover 1301'); }
-{ const { p, sent } = liveWc(); await assert.rejects(p.request({ method: 'wallet_switchEthereumChain', params: SW }), (e) => isSwitchTimeout(e));
-  assert.equal(p.chainId, 1); assert.ok(!sent.some((x) => x.local)); console.log('ok  wallet never confirms -> timeout, nothing faked locally'); }
+  assert.equal(p.chainId, 1301); console.log('ok  WC switch is sent to the wallet over the relay (switch request on a session chain)'); }
+{ const { p, sent } = liveWc({ onRequest: () => new Promise(() => {}) }); await assert.rejects(p.request({ method: 'wallet_switchEthereumChain', params: SW }), (e) => isSwitchTimeout(e));
+  assert.equal(p.chainId, 1); assert.ok(!sent.some((x) => x.local)); console.log('ok  wallet never replies -> timeout, nothing faked locally'); }
 bindWagmiConfig({ chains: [{ id: 1301, name: 'Unichain Sepolia', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: ['https://sepolia.unichain.org'] } } }] });
 { const { p, sent } = liveWc({ onRequest: (a, st) => { if (a.request.method === 'wallet_switchEthereumChain') throw Object.assign(new Error('Unrecognized chain ID'), { code: 4902 }); if (a.request.method === 'wallet_addEthereumChain') st.namespaces.eip155.accounts.push('eip155:1301:0xabc'); return null; } });
   await p.request({ method: 'wallet_switchEthereumChain', params: SW });
@@ -102,3 +102,25 @@ bindWagmiConfig({ chains: [{ id: 1301, name: 'Unichain Sepolia', nativeCurrency:
 assert.ok(isWrongNetworkError(Object.assign(new Error('x'), { cause: { code: -32602, message: 'unknown account' } })));
 assert.ok(isWrongNetworkError({ cause: { code: -32601, message: 'method is not available' } })); assert.ok(!isWrongNetworkError(new Error('boom')));
 console.log('ok  -32601/-32602 map to the wrong-network message');
+
+// Wallet replies OK but never sends session_update: that reply is the confirmation (fast), and the memory skips later switches.
+{ const { p, sent } = liveWc({ onRequest: () => null }); // session never gains 1301
+  const t0 = Date.now(); await p.request({ method: 'wallet_switchEthereumChain', params: SW });
+  assert.ok(Date.now() - t0 < 250 && p.chainId === 1301); console.log('ok  wallet reply without session_update resolves the switch fast');
+  const n = sent.length; await p.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] }); await p.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] });
+  assert.ok(!sent.slice(n).some((x) => x.request?.method === 'wallet_switchEthereumChain')); console.log('ok  second tx on the same topic sends no switch'); }
+// A wrong-network error clears the memory so the next tap switches for real.
+{ let fail = true; const { p, sent } = liveWc({ onRequest: () => null }); const rpc = p.signer.rpcProviders.eip155;
+  rpc.request = () => (fail ? Promise.reject(Object.assign(new Error('unknown account'), { code: -32602 })) : Promise.resolve('0xok'));
+  p.request = (async (a) => rpc.request(a)); // underlying request fails like MetaMask
+  // re-patch over a fresh provider whose underlying request is the failing one
+  const q = { ...p, __hurdlePatched: false }; q.request = async () => { if (fail) throw Object.assign(new Error('unknown account'), { code: -32602 }); return '0xok'; }; patchWalletConnectProvider(q);
+  await q.request({ method: 'wallet_switchEthereumChain', params: SW });
+  await assert.rejects(q.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] })); fail = false;
+  const n = sent.length; await q.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] });
+  assert.ok(sent.slice(n).some((x) => x.request?.method === 'wallet_switchEthereumChain')); console.log('ok  -32602 after a confirmed switch clears memory; next tx switches for real'); }
+// A wallet-sent session_event chainChanged for 1301 counts as confirmation.
+{ const handlers = []; const { p, sent } = liveWc({ onRequest: () => null }); p.signer.client.on = (e, f) => handlers.push(f); p.__hurdlePatched = false; patchWalletConnectProvider(p);
+  handlers.forEach((f) => f({ topic: p.session.topic, params: { event: { name: 'chainChanged', data: '0x515' }, chainId: 'eip155:1301' } })); p.chainId = 1301;
+  const n = sent.length; await p.request({ method: 'eth_sendTransaction', params: [{ from: '0xabc' }] });
+  assert.ok(!sent.slice(n).some((x) => x.request?.method === 'wallet_switchEthereumChain')); console.log('ok  wallet-sent chainChanged 1301 counts as confirmation'); }

@@ -71,7 +71,7 @@ export async function refreshWalletChain(config: Config | undefined = boundConfi
     if (connector.type === "walletConnect") {
       // The provider's chainId is local; trust it only when the wallet's session covers that chain.
       const have = sessionChainIds(provider);
-      real = provider.chainId && (!have.length || have.includes(provider.chainId)) ? provider.chainId : have[0];
+      real = provider.chainId && (!have.length || have.includes(provider.chainId) || isConfirmedChain(provider, provider.chainId)) ? provider.chainId : have[0];
     }
     else if (connector.type === "metaMask") real = await readSdkChain(() => connector.getProvider());
     else {
@@ -276,12 +276,26 @@ const isRejected = (e: any) => e?.code === 4001 || /user rejected|rejected the r
  * (UniversalProvider alone only flips its local default chain, which looked like success in 1 ms and left MetaMask on mainnet).
  * On 4902 it sends wallet_addEthereumChain with the full chain params. Success means the session now covers `chainId`.
  */
+/** Chains the wallet itself confirmed per WalletConnect session topic (its reply to our switch/add request, or its own chainChanged event). */
+const confirmed = new Map<string, Set<number>>();
+const markConfirmed = (topic: string | undefined, id: number) => {
+  if (!topic || !id) return;
+  (confirmed.get(topic) ?? confirmed.set(topic, new Set()).get(topic)!).add(id);
+};
+export const isConfirmedChain = (provider: WcProvider, id: number) => Boolean(provider.session?.topic && confirmed.get(provider.session.topic)?.has(id));
+export const forgetConfirmedChain = (provider: WcProvider, id?: number) => {
+  const t = provider.session?.topic;
+  if (!t) return;
+  if (id === undefined) confirmed.delete(t);
+  else confirmed.get(t)?.delete(id);
+};
+
 export async function realSwitchWalletConnect(provider: WcProvider, chainId: number): Promise<void> {
   const topic = provider.session?.topic;
   const client = provider.signer?.client;
   if (!topic || !client?.request) throw new WalletReconnectNeeded();
   const have = sessionChainIds(provider);
-  if (have.includes(chainId) && provider.chainId === chainId) return;
+  if ((have.includes(chainId) || isConfirmedChain(provider, chainId)) && provider.chainId === chainId) return;
   const via = have.includes(provider.chainId ?? -1) ? (provider.chainId as number) : (have[0] ?? 1);
   const send = (method: string, params: unknown[]) => client.request!({ topic, chainId: `eip155:${via}`, request: { method, params } });
   const hex = numberToHex(chainId);
@@ -301,11 +315,9 @@ export async function realSwitchWalletConnect(provider: WcProvider, chainId: num
         await within(send("wallet_addEthereumChain", [HURDLE_CHAIN_PARAMS(chain)]));
       }
     }
-    // Only believe the wallet: wait until the session itself covers the chain.
-    while (!sessionChainIds(provider).includes(chainId)) {
-      if (Date.now() > deadline) throw timeout();
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    // The wallet answered over the relay (or the session already covers the chain): that is its confirmation. Some wallets
+    // switch without ever sending session_update, so the session is not required to change.
+    markConfirmed(topic, chainId);
   } catch (e) {
     if (isRejected(e) && !(e instanceof UserRejectedRequestError)) throw new UserRejectedRequestError(e as Error);
     throw e;
@@ -336,6 +348,15 @@ export function patchWalletConnectProvider(provider: WcProvider) {
       (p.signer as unknown as { setDefaultChain?: (c: string) => void } | undefined)?.setDefaultChain?.(`eip155:${id}`);
     } catch {}
   };
+  try {
+    (p.signer?.client as unknown as { on?: (e: string, f: (x: any) => void) => void } | undefined)?.on?.("session_event", (ev) => {
+      const name = ev?.params?.event?.name;
+      if (name !== "chainChanged" || (p.session?.topic && ev?.topic && ev.topic !== p.session.topic)) return;
+      const raw = String(ev?.params?.event?.data ?? "");
+      const n = raw.startsWith("0x") ? parseInt(raw, 16) : Number(raw.split(":").pop());
+      if (Number.isFinite(n) && n > 0) markConfirmed(p.session?.topic, n);
+    });
+  } catch {}
   const orig = p.request.bind(p) as (a: { method: string; params?: unknown[] }, e?: unknown) => Promise<unknown>;
   p.request = async (args: { method: string; params?: unknown[] }, expiry?: unknown) => {
     repairNamespace(p as never);
@@ -349,11 +370,13 @@ export function patchWalletConnectProvider(provider: WcProvider) {
       const tx = (args.params?.[0] ?? {}) as { chainId?: string | number };
       const target = tx.chainId ? Number(tx.chainId) : (p.chainId as number | undefined);
       const have = sessionChainIds(p);
-      if (target && have.length && !have.includes(target)) await realSwitchWalletConnect(p, target);
+      if (target && have.length && !have.includes(target) && !isConfirmedChain(p, target)) await realSwitchWalletConnect(p, target);
     }
     try {
       return await orig(args, expiry);
     } catch (err) {
+      // The wallet says it is not on that chain after all: forget our confirmation so the next tap switches for real.
+      if (args.method === "eth_sendTransaction" && isWrongNetworkError(err)) forgetConfirmedChain(p);
       if (/namespace|not approved|not configured/i.test(String((err as Error)?.message ?? err)) && !/user rejected/i.test(String((err as Error)?.message))) {
         if (repairNamespace(p as never)) {
           try {
