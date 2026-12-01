@@ -307,17 +307,16 @@ contract MutationKillsParHistory is VaultFixture {
         assertEq(par.parIndexAt(id, a.timestamp + dt / 2), a.index - FullMath.mulDiv(a.index - b.index, dt / 2, dt));
     }
 
-    /// With fee growth already non-zero at the first checkpoint, and fees far above the cap in the window, the index
-    /// chain equals HurdleVault.benchmark for the same window: both fee deltas are differences, and the cap is the
-    /// vault's 365-day APR.
-    function test_indexEqualsVaultBenchmarkWithNonZeroStartGrowthAndABindingCap() public {
+    /// The index chain equals HurdleVault.benchmark for the same window, whatever the starting fee growth: both fee
+    /// deltas are differences (not totals), and the cap is the vault's 365-day APR.
+    function _indexEqualsVaultBenchmark(int256 firstWash, int256 secondWash) internal returns (bool capBinds) {
         HurdleVault v = _newVault(1e18);
         vm.roll(block.number + 1);
-        _wash(30e18); // fee growth in both tokens before the first checkpoint
+        _wash(firstWash); // fee growth in both tokens before the first checkpoint
         vm.warp(block.timestamp + 700);
         vm.roll(block.number + 1);
         par.poke(key);
-        _wash(300e18);
+        _wash(secondWash);
         vm.warp(block.timestamp + 700);
         vm.roll(block.number + 1);
         par.poke(key);
@@ -328,13 +327,19 @@ contract MutationKillsParHistory is VaultFixture {
         uint256 dt = b.timestamp - a.timestamp;
         uint160 sa = TickMath.getSqrtPriceAtTick(a.tick);
         uint160 sb = TickMath.getSqrtPriceAtTick(b.tick);
-        uint256 w = v.benchmark(1e18, sa, sb, b.feeGrowth0X128 - a.feeGrowth0X128, b.feeGrowth1X128 - a.feeGrowth1X128, dt);
+        uint256 d0 = b.feeGrowth0X128 - a.feeGrowth0X128;
+        uint256 d1 = b.feeGrowth1X128 - a.feeGrowth1X128;
+        uint256 w = v.benchmark(1e18, sa, sb, d0, d1, dt);
         assertEq(uint256(b.index), FullMath.mulDiv(a.index, w, 1e18), "ParHistory index != vault benchmark");
-        // the cap really binds in this window (the same fees over a much longer time would credit more)
-        assertGt(
-            v.benchmark(1e18, sa, sb, b.feeGrowth0X128 - a.feeGrowth0X128, b.feeGrowth1X128 - a.feeGrowth1X128, dt * 1000), w,
-            "scenario: the fee cap does not bind"
-        );
+        capBinds = v.benchmark(1e18, sa, sb, d0, d1, dt * 1000) > w;
+    }
+
+    function test_indexEqualsVaultBenchmarkWhenTheCapBinds() public {
+        assertTrue(_indexEqualsVaultBenchmark(30e18, 300e18), "scenario: the fee cap does not bind");
+    }
+
+    function test_indexEqualsVaultBenchmarkWhenTheCapDoesNotBind() public {
+        assertFalse(_indexEqualsVaultBenchmark(30e18, 2e18), "scenario: the fee cap binds");
     }
 }
 
@@ -423,8 +428,9 @@ contract MutationKillsBacked is BackedBase {
         _back(B1, 1e18);
         _gain();
         int24 tick = _floorTick();
+        _back(B3, 1e15); // sync: the first carry is booked as units before the loss shrinks it
         tick = _loss(tick); // the bond pays; some of the curator's free shares are locked into bond shares
-        assertLt(backed.carryShares(), 1e30);
+        assertLt(vault.balanceOf(address(backed)), backed.carryUnits(), "scenario: the loss shrank the carry below its units");
         _back(B2, 2e18); // joins after the loss: accrual starts now
         uint256 pend0 = backed.pendingCarryShares(B2);
         assertEq(pend0, 0, "late backer got old carry");
@@ -434,7 +440,13 @@ contract MutationKillsBacked is BackedBase {
         assertGt(gained, 0, "scenario: second carry");
         uint256 sup = backed.totalSupply();
         uint256 expected = gained * 8000 / 10_000 * backed.balanceOf(B2) / sup;
-        assertApproxEqRel(backed.pendingCarryShares(B2), expected, 1e15, "late backer's slice of the new carry");
+        assertApproxEqRel(backed.pendingCarryShares(B2), expected, 1e11, "late backer's slice of the new carry");
+        // and a claim burns the floor of the units' share, not the ceiling
+        uint256 pending = backed.pendingCarryShares(B1);
+        uint256 before = vault.balanceOf(address(backed));
+        vm.prank(B1);
+        backed.claimCarry();
+        assertEq(before - vault.balanceOf(address(backed)), pending, "claim burned more than the floor share");
     }
 
     function test_renouncingHandsTheOperatorsAccruedCutToBackers() public {
