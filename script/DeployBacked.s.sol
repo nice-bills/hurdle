@@ -12,12 +12,12 @@ import {FullMath} from "v4-core/src/libraries/FullMath.sol";
 import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 import {BackedCurator, BackedCuratorFactory, IBackedVaultFactory} from "../src/BackedCurator.sol";
 
-/// @notice "Back a curator" demo on the live v7 factory and the existing mWETH/mUSDC pool (the Patient setup).
+/// @notice "Back a curator" demo on the live v8 factory (concentration-neutral carry) and the existing mWETH/mUSDC pool (the Patient setup).
 ///         PHASE=1: BackedCuratorFactory, one backed vault (operator = the deployer), the deployer backs it, the
 ///                  operator makes the first deposit (shares to the usual depositor address) and rebalances +-950 ticks.
 ///         PHASE=2: a fresh second backer (key derived from PRIVATE_KEY, funded here with gas and mUSDC) backs it too.
-///         Then the keeper settles it like any vault (the BackedCurator creates the vault through the v7 factory, so
-///         the worker's indexer already follows it). Env: PRIVATE_KEY only; never logged. Writes script/out/deploy-<chain>-backed.json.
+///         Then the keeper settles it like any vault (the BackedCurator creates the vault through the v8 factory, so
+///         the worker's indexer already follows it). Env: PRIVATE_KEY only; never logged. Writes script/out/deploy-<chain>-backed-v8.json (the v7 demo stays in -backed.json).
 contract DeployBacked is Script {
     using PoolIdLibrary for PoolKey;
     using StateLibrary for IPoolManager;
@@ -31,8 +31,8 @@ contract DeployBacked is Script {
         uint256 phase = vm.envUint("PHASE");
         string memory chain = vm.toString(block.chainid);
         string memory v6 = vm.readFile(string.concat("script/out/deploy-", chain, ".json"));
-        string memory v7 = vm.readFile(string.concat("script/out/deploy-", chain, "-v7.json"));
-        string memory outPath = string.concat("script/out/deploy-", chain, "-backed.json");
+        string memory v7 = vm.readFile(string.concat("script/out/deploy-", chain, "-v8.json")); // v8 factory + depositor
+        string memory outPath = string.concat("script/out/deploy-", chain, "-backed-v8.json");
         MockERC20 usdc = MockERC20(vm.parseJsonAddress(v6, ".mUSDC"));
         MockERC20 weth = MockERC20(vm.parseJsonAddress(v6, ".mWETH"));
         address me = vm.addr(pk);

@@ -123,6 +123,12 @@ contract BackedCuratorTest is BackedBase {
     // creation
     // ---------------------------------------------------------------------
 
+    function test_factoryUsesConfiguredVaultFactory() public {
+        _deployBacked(2000, OP);
+        assertEq(address(bf.vaultFactory()), address(vf));
+        assertTrue(bf.isBacked(address(backed)));
+    }
+
     /// The BackedCurator creates the vault through the unchanged live factory, so it is the curator and the vault is
     /// in the factory's registry; the backed factory registers it too.
     function test_createsVaultAsCurator() public {
