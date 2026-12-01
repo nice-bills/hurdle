@@ -21,7 +21,7 @@ export const deployment = {
   "swapRouter": "0xae190c96b3E1369f4610831CC2f033A57F9741B7",
   "tickSpacing": 10,
   "factoryStartBlock": 68869576,
-  "rpc": "https://sepolia.unichain.org",
+  "rpc": "http://127.0.0.1:8547",
   "explorer": "https://sepolia.uniscan.xyz",
   "keeperTargetTick": -196800,
   "legacy": {
@@ -60,5 +60,11 @@ export const deployment = {
     "nativeChaserVault": "0x1a8aF87967abdB94137Da74030702e6b9Ef8aD29",
     "recklessVault": "0xAB735ac15dC3A6b0bDeb852005AfD8eEB95A1D32",
     "recklessPoolId": "0x4633c6763f491be088a6b0be1f5db5903dcd18bf067af03cb377ea3acbbad313"
+  },
+  "backed": {
+    "factory": "0x9a2DCf1Ff8ed30c57C54502cAC81c065D2c4a1Da",
+    "backedCurator": "0xCf002c396153368760345b5E698b5671d902c373",
+    "vault": "0x46E6929b436c1d1f686b24A3673c6B99473dA5E0",
+    "startBlock": 69292119
   }
 } as const;

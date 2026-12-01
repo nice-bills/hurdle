@@ -98,6 +98,8 @@ const V7 = (deployment as { v7?: { factory: string; nativePoolId: string; native
 export const FACTORIES: Address[] = [ADDR.factory, ...(V7 ? [V7.factory as Address] : [])];
 export const V7_FACTORY = V7?.factory as Address | undefined;
 /** BackedCuratorFactory ("Let others back this vault"); absent until deployed. Its vaults come from the v7 factory. */
+/** Block the BackedCuratorFactory was deployed at: hBACK logs start no earlier. */
+export const BACKED_START_BLOCK: number = (deployment as { backed?: { startBlock?: number } }).backed?.startBlock ?? 0;
 export const BACKED_FACTORY = (deployment as { backed?: { factory?: string } }).backed?.factory as Address | undefined;
 const NATIVE_VAULTS = V7 ? [V7.nativePatientVault, V7.nativeChaserVault].map((a) => a.toLowerCase()) : [];
 /** ETH is currency0 like mWETH in the v6 pool, so the price orientation (wethIs0) is the same. */

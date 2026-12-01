@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { decodeEventLog, formatUnits, isAddress, maxUint256, parseUnits, type Address } from "viem";
-import { useAccount, useReadContracts } from "wagmi";
-import { backedCuratorFactoryAbi, erc20Abi, factoryAbi, vaultAbi } from "@/shared/abis";
+import { useAccount, useReadContract, useReadContracts } from "wagmi";
+import { backedCuratorAbi, backedCuratorFactoryAbi, erc20Abi, factoryAbi, vaultAbi } from "@/shared/abis";
 import { ADDR, BACKED_FACTORY, BOND, CHAIN_ID, POOL_KEY, V7_FACTORY, WETH_IS_0, txUrl } from "@/lib/chain";
 import { useOverview, useVaultDetail } from "@/lib/hooks";
 import { fmtEth, fmtNum, fmtToken, fmtUsd, short } from "@/lib/format";
@@ -16,6 +16,7 @@ import type { PoolState, VaultSummary } from "@/lib/types";
 import { PostBondForm, RebalanceForm } from "@/components/actions";
 import { Address as Addr, Balance, Disclosure, Note, Skeleton, btn, inputCls } from "@/components/ui";
 import { VaultNameField } from "@/components/vault-name-field";
+import { useIsBacked } from "@/components/back-panel";
 import { NAME_MAX, cleanName, pendingName, setPendingName } from "@/lib/vault-names";
 import { IconArrow, IconCheck } from "@/components/icons";
 
@@ -97,12 +98,13 @@ function ResumeBanner() {
 }
 
 const STEP_TITLES = ["Set the terms", "Post a bond", "First deposit", "Deploy a range"];
+const BACKED_TITLES = ["Set the terms", "Back it", "First deposit", "Deploy a range"];
 
 /** Progress: four equal segments. Done steps are solid, the current one is full ink, the rest are a visible track. */
-function Dots({ at }: { at: number }) {
+function Dots({ at, titles = STEP_TITLES }: { at: number; titles?: string[] }) {
   return (
     <div className="mt-6 flex items-center gap-1.5" role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={Math.min(at + 1, 4)} aria-label={`Step ${Math.min(at + 1, 4)} of 4`}>
-      {STEP_TITLES.map((t, i) => (
+      {titles.map((t, i) => (
         <span key={t} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${i === at ? "bg-ink" : i < at ? "bg-ink-2" : "bg-line-2"}`} />
       ))}
     </div>
@@ -117,31 +119,37 @@ function Steps({ vault }: { vault: string | null }) {
   const bonded = v ? BigInt(v.bond) > 0n : false;
   const deposited = v ? BigInt(v.totalSupply) > 0n : false;
   const ranged = v ? BigInt(v.liquidity) > 0n : false;
-  const notCurator = v && address && v.curator.toLowerCase() !== address.toLowerCase();
+  // a backed vault: its curator is a BackedCurator and the wallet is its operator
+  const backed = useIsBacked(v?.address ?? "", v?.curator ?? "");
+  const op = useReadContract({ chainId: CHAIN_ID, address: (v?.curator ?? ADDR.factory) as Address, abi: backedCuratorAbi, functionName: "operator", query: { enabled: backed } });
+  const owner = backed ? (op.data as string | undefined) : v?.curator;
+  const notCurator = v && address && owner && owner.toLowerCase() !== address.toLowerCase();
+  const via = backed ? (v!.curator as Address) : undefined;
+  const titles = backed ? BACKED_TITLES : STEP_TITLES;
   useEffect(() => { if (v && ranged && address && !notCurator) forgetVault(address); }, [v, ranged, address, notCurator]);
   const done = [Boolean(v), bonded, deposited, ranged];
   const at = vault && !v ? 0 : done.findIndex((x) => !x) === -1 ? 4 : done.findIndex((x) => !x);
   return (
     <div>
-      <Dots at={at} />
+      <Dots at={at} titles={titles} />
       {at < 4 ? (
         <h2 className="mt-3 text-[17px] font-medium">
-          <span className="text-ink-3">{at + 1}/4</span> {STEP_TITLES[at]}
+          <span className="text-ink-3">{at + 1}/4</span> {titles[at]}
         </h2>
       ) : null}
-      {notCurator && <div className="mt-4"><Note tone="warn">Switch to the curator wallet ({short(v!.curator)}) to continue.</Note></div>}
+      {notCurator && <div className="mt-4"><Note tone="warn">Switch to the {backed ? "operator" : "curator"} wallet ({short(owner!)}) to continue.</Note></div>}
       <div key={at} className="fade-in mt-5">
         {at === 0 && (vault && q.isLoading ? <Skeleton className="h-48" /> : <CreateForm />)}
-        {at === 1 && v && <PostBondForm vault={v} />}
-        {at === 2 && v && d && <FirstDeposit v={v} pool={d.pool} />}
-        {at === 3 && v && d && <RebalanceForm vault={v} pool={d.pool} onDone={() => q.refetch()} deployLabel="Deploy range" />}
+        {at === 1 && v && <PostBondForm vault={v} via={via} />}
+        {at === 2 && v && d && <FirstDeposit v={v} pool={d.pool} via={via} />}
+        {at === 3 && v && d && <RebalanceForm vault={v} pool={d.pool} onDone={() => q.refetch()} deployLabel="Deploy range" via={via} />}
         {at === 4 && v && (
           <div className="space-y-5">
             <div>
               <h2 className="text-[22px] font-medium tracking-[-0.02em]">Your vault is live</h2>
               <Addr value={v.address} className="mt-1 text-ink-2" />
             </div>
-            {!notCurator && !v.builtin && <VaultNameField vault={v.address} current={v.label} initial={pendingName() || undefined} />}
+            {!notCurator && !v.builtin && !backed && <VaultNameField vault={v.address} current={v.label} initial={pendingName() || undefined} />}
             <Link href={`/vaults/${v.address}`} className={btn.primary + " w-full"}>Open vault</Link>
           </div>
         )}
@@ -223,7 +231,9 @@ function CreateForm() {
               try {
                 const ev = decodeEventLog({ abi: backedCuratorFactoryAbi, data: log.data, topics: log.topics });
                 if (ev.eventName === "BackedCuratorCreated") {
-                  window.location.assign(`/vaults/${(ev.args as unknown as { vault: string }).vault}`);
+                  const created = (ev.args as unknown as { vault: string }).vault;
+                  if (address) saveVault(address, created);
+                  showVault(created);
                   return;
                 }
               } catch {}
@@ -264,7 +274,7 @@ function CreateForm() {
   );
 }
 
-function FirstDeposit({ v, pool }: { v: VaultSummary; pool: PoolState }) {
+function FirstDeposit({ v, pool, via }: { v: VaultSummary; pool: PoolState; via?: Address }) {
   const tx = useTx("first-deposit");
   const { address } = useAccount();
   const [a0s, setA0] = useState("3000");
@@ -282,8 +292,8 @@ function FirstDeposit({ v, pool }: { v: VaultSummary; pool: PoolState }) {
     contracts: [
       { chainId: CHAIN_ID, address: ADDR.usdc, abi: erc20Abi, functionName: "balanceOf", args: [me] },
       { chainId: CHAIN_ID, address: ADDR.weth, abi: erc20Abi, functionName: "balanceOf", args: [me] },
-      { chainId: CHAIN_ID, address: ADDR.usdc, abi: erc20Abi, functionName: "allowance", args: [me, v.address as Address] },
-      { chainId: CHAIN_ID, address: ADDR.weth, abi: erc20Abi, functionName: "allowance", args: [me, v.address as Address] },
+      { chainId: CHAIN_ID, address: ADDR.usdc, abi: erc20Abi, functionName: "allowance", args: [me, (via ?? v.address) as Address] },
+      { chainId: CHAIN_ID, address: ADDR.weth, abi: erc20Abi, functionName: "allowance", args: [me, (via ?? v.address) as Address] },
     ],
   });
   const g = (i: number) => (r.data?.[i]?.status === "success" ? (r.data[i].result as bigint) : 0n);
@@ -300,8 +310,8 @@ function FirstDeposit({ v, pool }: { v: VaultSummary; pool: PoolState }) {
     for (let i = 0; i < mints.length; i++)
       if (!(await tx.run(n("Minting", i, mints.length), { address: mints[i].t, abi: erc20Abi, functionName: "mint", args: [address!, mints[i].amt] }))) return void r.refetch();
     for (let i = 0; i < approvals.length; i++)
-      if (!(await tx.run(n("Approving", i, approvals.length), { address: approvals[i], abi: erc20Abi, functionName: "approve", args: [v.address as Address, maxUint256] }))) return void r.refetch();
-    await tx.run("Depositing…", { address: v.address as Address, abi: vaultAbi, functionName: "firstDeposit", args: [...ordered(a0, a1), receiver!] });
+      if (!(await tx.run(n("Approving", i, approvals.length), { address: approvals[i], abi: erc20Abi, functionName: "approve", args: [(via ?? v.address) as Address, maxUint256] }))) return void r.refetch();
+    await tx.run("Depositing…", { address: (via ?? v.address) as Address, abi: via ? backedCuratorAbi : vaultAbi, functionName: "firstDeposit", args: [...ordered(a0, a1), receiver!] } as never);
     r.refetch();
   };
   return (
