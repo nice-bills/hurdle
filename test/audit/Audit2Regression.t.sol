@@ -277,7 +277,7 @@ contract Audit2Regression is VaultFixture {
         emit log_named_uint("curator bond+free, late settle    ", curB);
         emit log_named_uint("alice value, on-time              ", aliceA);
         emit log_named_uint("alice value, late                 ", aliceB);
-        assertLe(curB, curA, "late settle favours the curator");
+        assertLe(curB, curA + 1, "late settle favours the curator"); // +1: rounding
         assertGe(aliceB, aliceA - aliceA / 1e9, "late settle hurts the depositor");
     }
 
@@ -317,9 +317,7 @@ contract Audit2Regression is VaultFixture {
         uint256 aliceShares = vault.balanceOf(ALICE);
         vm.prank(BOB);
         vault.deposit(aliceShares, 11e18, 11e18);
-        _recenter(vault, 600);
-        for (uint256 i; i < 20; ++i) _moveTo(i % 2 == 0 ? int24(300) : int24(-300));
-        _moveTo(0);
+        _skilledEpoch(vault);
         uint256 shares = vault.balanceOf(BOB);
 
         uint256 snap = vm.snapshotState();
@@ -335,7 +333,7 @@ contract Audit2Regression is VaultFixture {
         vm.prank(ALICE);
         vault.withdraw(1);
         uint256 navNow = vault.nav();
-        uint256 benchRef = _benchRef();
+        uint256 benchRef = _hurdleRef();
         assertGt(navNow, benchRef);
         uint256 t = vault.totalSupply();
         uint256 expected = (navNow - benchRef) * shares / t * 2000 / 10_000;
@@ -356,6 +354,19 @@ contract Audit2Regression is VaultFixture {
         unchecked {
             return vault.benchmark(n, s0, s1, g0 - f0, g1 - f1, block.timestamp - ts);
         }
+    }
+
+    /// max(par, lazy twin) at the block-open fee growth: the hurdle carry is paid above.
+    function _hurdleRef() internal view returns (uint256) {
+        (, uint160 s0, uint256 f0, uint256 f1, uint256 n) = vault.start();
+        (uint256 g0, uint256 g1) = hook.referenceFeeGrowth(key.toId());
+        uint160 s1 = TickMath.getSqrtPriceAtTick(hook.twapTick(key.toId()));
+        uint256 twin;
+        unchecked {
+            twin = vault.lazyTwin(n, s0, s1, g0 - f0, g1 - f1);
+        }
+        uint256 par = _benchRef();
+        return twin > par ? twin : par;
     }
 
     // ---------------------------------------------------------------------

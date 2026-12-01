@@ -106,9 +106,7 @@ contract V5Features is VaultFixture {
     /// The curator's free shares (carry) cannot leave: after a beat the curator holds shares it cannot move.
     function test_curatorCarrySharesAreLocked() public {
         vault = _newVault(1e18);
-        _recenter(vault, 600);
-        for (uint256 i; i < 60; ++i) _moveTo(i % 2 == 0 ? int24(300) : int24(-300));
-        _moveTo(0);
+        _skilledEpoch(vault);
         vault.settle();
         uint256 cur = vault.balanceOf(CURATOR);
         assertGt(cur, 0, "scenario: no carry");

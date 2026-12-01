@@ -192,6 +192,18 @@ contract HurdleVaultNativeTest is Test, Deployers {
         v.rebalance(c - halfWidth, c + halfWidth);
     }
 
+    /// A curator who manages well: +-120 ticks, then re-ranged to [-60, +300] ahead of a +3% move (see VaultFixture).
+    function _skilledEpoch(HurdleVault v) internal {
+        (,, uint128 liq) = v.position();
+        if (liq == 0) _recenter(v, 120);
+        int24 c = _floorTick();
+        vm.prank(CURATOR);
+        v.rebalance(c - 60, c + 300);
+        for (int24 d = 100; d <= 300; d += 100) _moveTo(c + d);
+        for (uint256 i; i < 10; ++i) _moveTo(c + (i % 2 == 0 ? int24(240) : int24(160)));
+        _moveTo(c + 300);
+    }
+
     function _chase(HurdleVault v, int24 width) internal {
         (int24 lo, int24 hi, uint128 liq) = v.position();
         (uint160 sp,,,) = manager.getSlot0(key.toId());
@@ -252,6 +264,19 @@ contract HurdleVaultNativeTest is Test, Deployers {
         unchecked {
             return vault.benchmark(n, s0, s1, g0 - f0, g1 - f1, block.timestamp - ts);
         }
+    }
+
+    /// The carry hurdle max(par, lazy twin), on the live fee growth.
+    function _hurdleNow() internal view returns (uint256) {
+        (, uint160 s0, uint256 f0, uint256 f1, uint256 n) = vault.start();
+        (uint256 g0, uint256 g1) = manager.getFeeGrowthGlobals(key.toId());
+        uint160 s1 = TickMath.getSqrtPriceAtTick(hook.twapTick(key.toId()));
+        uint256 twin;
+        unchecked {
+            twin = vault.lazyTwin(n, s0, s1, g0 - f0, g1 - f1);
+        }
+        uint256 par = _benchNow();
+        return twin > par ? twin : par;
     }
 
     // ---------------------------------------------------------------------
@@ -441,14 +466,12 @@ contract HurdleVaultNativeTest is Test, Deployers {
         uint256 aliceShares = vault.balanceOf(ALICE);
         vm.prank(BOB);
         vault.deposit{value: 11e18}(aliceShares, 11e18, 11e18);
-        _recenter(vault, 600);
-        for (uint256 i; i < 20; ++i) _moveTo(i % 2 == 0 ? int24(300) : int24(-300));
-        _moveTo(0);
+        _skilledEpoch(vault);
         vm.prank(ALICE);
         vault.withdraw(1);
         uint256 navNow = vault.nav();
-        uint256 benchNow = _benchNow();
-        assertGt(navNow, benchNow, "patient should be ahead mid-epoch");
+        uint256 benchNow = _hurdleNow();
+        assertGt(navNow, benchNow, "curator should be ahead of its hurdle mid-epoch");
         uint256 t = vault.totalSupply();
         uint256 shares = vault.balanceOf(BOB);
         uint256 take = (navNow - benchNow) * shares / t * 2000 / 10_000;
@@ -486,13 +509,14 @@ contract HurdleVaultNativeTest is Test, Deployers {
     /// Patient: tight range in a choppy, flat market beats par and earns carry (fees come in as ETH).
     function test_nativeSettleBeatsPar() public {
         vault = _newVault(1e18);
-        _recenter(vault, 600);
-        for (uint256 i; i < 60; ++i) _moveTo(i % 2 == 0 ? int24(300) : int24(-300));
-        _moveTo(0);
+        _skilledEpoch(vault);
+        uint256 hurdle = _hurdleNow();
         (uint256 nav, uint256 bench, uint256 carry, uint256 paid) = _settled(vault);
         assertEq(paid, 0);
-        assertGt(nav, bench, "patient should beat par");
-        assertApproxEqAbs(carry, (nav - bench) * 2000 / 10_000, 1);
+        assertGt(nav, bench, "curator should beat par");
+        assertGt(hurdle, bench, "the lazy twin sits above par: carry is paid on the excess over it");
+        assertGt(nav, hurdle, "curator should beat its lazy twin");
+        assertApproxEqAbs(carry, (nav - hurdle) * 2000 / 10_000, 1);
         uint256 curatorValue = vault.balanceOf(CURATOR) * nav / vault.totalSupply();
         uint256 settlerValue = vault.balanceOf(address(this)) * nav / vault.totalSupply();
         assertApproxEqRel(curatorValue + settlerValue, carry, 1e12);

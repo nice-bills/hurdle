@@ -568,12 +568,13 @@ contract Handler {
         uint256 paid = e.settled ? e.paid : 0;
         uint256 recoupDrop;
         if (e.settled && e.paid == 0 && e.nav > e.bench && e.take > 0 && !s.fired && s.t > s.x) {
+            // The recoup is the excess over par up to the grossed-up deficit (carry is paid above the lazy-twin
+            // hurdle, which the Settled event does not carry, so it cannot be inferred from `take`).
             uint256 exc = e.nav - e.bench;
-            uint256 c = vault.carryBps();
-            uint256 carryPart = FullMath.mulDiv(exc, c, 10_000);
-            uint256 r = e.take > carryPart ? FullMath.mulDiv(e.take - carryPart, 10_000, 10_000 - c) : 0;
             uint256 dep = s.t - s.x;
-            recoupDrop = FullMath.mulDiv(r, dep, s.t);
+            uint256 gross = FullMath.mulDivRoundingUp(s.deficit, s.t, dep);
+            uint256 r = exc < gross ? exc : gross;
+            recoupDrop = r == gross ? s.deficit : FullMath.mulDiv(r, dep, s.t);
             if (recoupDrop > s.deficit) recoupDrop = s.deficit;
         }
         uint256 paydown = kind == KIND_POST_BOND ? (s.shares < s.deficit ? s.shares : s.deficit) : 0;

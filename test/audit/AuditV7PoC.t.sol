@@ -346,12 +346,8 @@ contract V7MissingTransferEventsPoC is VaultFixture {
 
     function test_poc_settlerBountyMintedWithoutTransferEvent() public {
         vault = _newVault(1e18);
-        _recenter(vault, 600);
+        _skilledEpoch(vault);
         vm.roll(block.number + 1);
-        vm.warp(block.timestamp + 10);
-        for (uint256 i; i < 4; ++i) _roundTrip(5e18);
-        vm.roll(block.number + 1);
-        vm.warp(vault.epochStart() + vault.epochSeconds());
 
         vm.recordLogs();
         vm.prank(KEEPER);

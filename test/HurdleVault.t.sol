@@ -67,15 +67,14 @@ contract HurdleVaultTest is VaultFixture {
     /// Patient: tight range in a choppy, flat market earns concentrated fees, beats par, earns carry.
     function test_patientBeatsParAndEarnsCarry() public {
         vault = _newVault(1e18);
-        _recenter(vault, 600);
-        for (uint256 i; i < 60; ++i) {
-            _moveTo(i % 2 == 0 ? int24(300) : int24(-300));
-        }
-        _moveTo(0);
+        _skilledEpoch(vault);
+        uint256 hurdle = _hurdleNow();
         (uint256 nav, uint256 bench, uint256 carry, uint256 paid) = _settled(vault);
         assertEq(paid, 0);
-        assertGt(nav, bench, "patient should beat par");
-        assertApproxEqAbs(carry, (nav - bench) * 2000 / 10_000, 1);
+        assertGt(nav, bench, "curator should beat par");
+        assertGt(hurdle, bench, "the lazy twin sits above par: carry is paid on the excess over it");
+        assertGt(nav, hurdle, "curator should beat its lazy twin");
+        assertApproxEqAbs(carry, (nav - hurdle) * 2000 / 10_000, 1);
         // Curator's new shares are worth exactly the carry.
         // The settle was called by a third party (this test contract): it gets SETTLER_BOUNTY_BPS of the carry.
         uint256 curatorValue = vault.balanceOf(CURATOR) * nav / vault.totalSupply();
@@ -160,12 +159,15 @@ contract HurdleVaultTest is VaultFixture {
         vault.rebalance(c - 240, c);
         for (uint256 i; i < 80; ++i) _moveTo(i % 2 == 0 ? c - 200 : c - 40);
         _moveTo(c);
+        uint256 hurdle = _hurdleNow();
         (uint256 nav, uint256 bench, uint256 carry,) = _settled(vault);
         assertGt(nav, bench, "second epoch should beat par");
         uint256 excess = nav - bench;
         uint256 recoup = excess < paid ? excess : paid;
         assertEq(vault.deficit(), paid - recoup);
-        assertApproxEqAbs(carry, recoup + (excess - recoup) * 2000 / 10_000, 1);
+        // The recoup refills the bond from the whole excess over par; carry is paid only above the lazy-twin hurdle.
+        uint256 aboveHurdle = nav > hurdle + recoup ? nav - hurdle - recoup : 0;
+        assertApproxEqAbs(carry, recoup + aboveHurdle * 2000 / 10_000, 1);
         // The recoup refilled the bond as locked shares, not free curator shares.
         assertGt(vault.bondShares(), 0, "recoup should mint bond shares");
 
@@ -345,15 +347,13 @@ contract HurdleVaultTest is VaultFixture {
         uint256 aliceShares = vault.balanceOf(ALICE);
         vm.prank(bob);
         vault.deposit(aliceShares, 11e18, 11e18);
-        _recenter(vault, 600);
-        for (uint256 i; i < 20; ++i) _moveTo(i % 2 == 0 ? int24(300) : int24(-300));
-        _moveTo(0);
+        _skilledEpoch(vault);
         vm.prank(ALICE);
         vault.withdraw(1); // realizes accrued fees into NAV (withdraw does this before crystallizing)
 
         uint256 navNow = vault.nav();
-        uint256 benchNow = _benchNow();
-        assertGt(navNow, benchNow, "patient should be ahead mid-epoch");
+        uint256 benchNow = _hurdleNow();
+        assertGt(navNow, benchNow, "curator should be ahead of its hurdle mid-epoch");
         uint256 t = vault.totalSupply();
         uint256 shares = vault.balanceOf(bob);
         uint256 take = (navNow - benchNow) * shares / t * 2000 / 10_000;
@@ -479,9 +479,7 @@ contract HurdleVaultTest is VaultFixture {
         uint256 aliceShares = vault.balanceOf(ALICE);
         vm.prank(bob);
         vault.deposit(aliceShares, 11e18, 11e18);
-        _recenter(vault, 600);
-        for (uint256 i; i < 6; ++i) _moveTo(i % 2 == 0 ? int24(300) : int24(-300));
-        _moveTo(0);
+        _skilledEpoch(vault);
         vm.warp(block.timestamp + 1 days); // epoch over: withdraw would settle
         vm.mockCallRevert(address(hook), abi.encodeWithSelector(HurdleHook.twapTick.selector), "");
         vm.expectRevert();
@@ -525,9 +523,7 @@ contract HurdleVaultTest is VaultFixture {
     /// depositors, and the curator's free value is not topped up from its own bond.
     function test_curatorSharesAbsorbOwnMiss() public {
         vault = _newVault(6e18);
-        _recenter(vault, 600);
-        for (uint256 i; i < 60; ++i) _moveTo(i % 2 == 0 ? int24(300) : int24(-300));
-        _moveTo(0);
+        _skilledEpoch(vault);
         vault.settle(); // patient epoch: carry shares to the curator
         uint256 c = vault.balanceOf(CURATOR);
         assertGt(c, 0, "no carry shares");
