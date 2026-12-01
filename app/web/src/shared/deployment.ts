@@ -21,7 +21,7 @@ export const deployment = {
   "swapRouter": "0xae190c96b3E1369f4610831CC2f033A57F9741B7",
   "tickSpacing": 10,
   "factoryStartBlock": 68869576,
-  "rpc": "http://127.0.0.1:8547",
+  "rpc": "https://sepolia.unichain.org",
   "explorer": "https://sepolia.uniscan.xyz",
   "keeperTargetTick": -196800,
   "legacy": {
