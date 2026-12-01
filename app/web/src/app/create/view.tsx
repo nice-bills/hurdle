@@ -2,13 +2,13 @@
 
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { decodeEventLog, isAddress, maxUint256, parseUnits, type Address } from "viem";
 import { useAccount, useReadContracts } from "wagmi";
 import { erc20Abi, factoryAbi, vaultAbi } from "@/shared/abis";
-import { ADDR, BOND, CHAIN_ID, POOL_KEY, V7_FACTORY, WETH_IS_0 } from "@/lib/chain";
-import { useVaultDetail } from "@/lib/hooks";
+import { ADDR, BOND, CHAIN_ID, POOL_KEY, V7_FACTORY, WETH_IS_0, txUrl } from "@/lib/chain";
+import { useOverview, useVaultDetail } from "@/lib/hooks";
 import { fmtEth, fmtNum, fmtToken, fmtUsd, short } from "@/lib/format";
 import { bondToUsd, usdPerEthFromTick } from "@/lib/math";
 import { TxStatus, useTx } from "@/lib/tx";
@@ -31,6 +31,37 @@ function validate(p: Params) {
   return { carry, minBond, dev, epoch, errs, ok: Object.keys(errs).length === 0 };
 }
 
+/** The vault this wallet just created, kept per curator so a failed navigation or a reload can't lose it. */
+const SAVED = (curator: string) => `hurdle-created-vault:${curator.toLowerCase()}`;
+const saveVault = (curator: string, vault: string) => { try { localStorage.setItem(SAVED(curator), vault.toLowerCase()); } catch { /* storage blocked */ } };
+const loadVault = (curator: string) => { try { return localStorage.getItem(SAVED(curator)); } catch { return null; } };
+const forgetVault = (curator: string) => { try { localStorage.removeItem(SAVED(curator)); } catch { /* ignore */ } };
+
+/** Put the vault in the URL without a server round trip. Next syncs useSearchParams with history.*State, and the URL
+ *  survives even if a later navigation fails (a deploy mid-flow used to drop ?vault on the recovery reload). */
+function showVault(vault: string, push = false) {
+  const url = `/create?vault=${vault}`;
+  if (push) history.pushState(null, "", url);
+  else history.replaceState(null, "", url);
+}
+
+/** No ?vault: a vault this wallet created but has not finished setting up (saved here, or found by the indexer). */
+function useUnfinishedVault(address: string | undefined) {
+  const { data } = useOverview();
+  const [saved, setSaved] = useState<string | null>(null);
+  useEffect(() => setSaved(address ? loadVault(address) : null), [address]);
+  return useMemo(() => {
+    if (!address) return null;
+    const me = address.toLowerCase();
+    const mine = (data?.vaults ?? []).filter((v) => v.curator.toLowerCase() === me);
+    const unfinished = (v: VaultSummary) => !v.fired && (BigInt(v.bond) === 0n || BigInt(v.totalSupply) === 0n || BigInt(v.liquidity) === 0n);
+    const savedRow = saved ? mine.find((v) => v.address.toLowerCase() === saved) : undefined;
+    if (saved && (!savedRow || unfinished(savedRow))) return saved; // saved and not yet indexed, or indexed and unfinished
+    const found = mine.filter(unfinished).sort((a, b) => (b.createdBlock ?? 0) - (a.createdBlock ?? 0))[0];
+    return found ? found.address : null;
+  }, [address, data, saved]);
+}
+
 export function CreateView() {
   const sp = useSearchParams();
   const vault = sp.get("vault");
@@ -48,7 +79,25 @@ export function CreateView() {
           <ConnectButton label="Connect wallet" showBalance={false} />
         </div>
       )}
+      {!(vault && isAddress(vault)) && <ResumeBanner />}
       {vault && isAddress(vault) ? <Steps vault={vault} /> : <Steps vault={null} />}
+    </div>
+  );
+}
+
+function ResumeBanner() {
+  const { address } = useAccount();
+  const resume = useUnfinishedVault(address);
+  if (!resume) return null;
+  return (
+    <div className="card fade-in mt-6 flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+      <div className="min-w-0">
+        <div className="text-[15px] font-semibold">Continue setting up vault {short(resume)}</div>
+        <div className="text-[13px] text-ink-2">You created it with this wallet. Pick up at the next step.</div>
+      </div>
+      <button type="button" className={btn.primary} onClick={() => showVault(resume, true)}>
+        Continue <IconArrow size={16} />
+      </button>
     </div>
   );
 }
@@ -78,6 +127,7 @@ function Steps({ vault }: { vault: string | null }) {
   const deposited = v ? BigInt(v.totalSupply) > 0n : false;
   const ranged = v ? BigInt(v.liquidity) > 0n : false;
   const notCurator = v && address && v.curator.toLowerCase() !== address.toLowerCase();
+  useEffect(() => { if (v && ranged && address && !notCurator) forgetVault(address); }, [v, ranged, address, notCurator]);
   const state = (i: number): "done" | "active" | "todo" => {
     const done = [Boolean(v), bonded, deposited, ranged];
     if (done[i]) return "done";
@@ -143,9 +193,20 @@ function NumField({ id, label, unit, value, onChange, err, help }: { id: string;
 }
 
 function CreateForm() {
-  const router = useRouter();
   const tx = useTx("create");
   const { address } = useAccount();
+  const { refetch } = useOverview();
+  // created, but the receipt had no VaultCreated we could decode: never leave the user with nothing
+  const [lost, setLost] = useState<{ hash: string; looking: boolean; miss: boolean } | null>(null);
+  const findMine = async () => {
+    if (!lost || !address) return;
+    setLost({ ...lost, looking: true, miss: false });
+    const r = await refetch();
+    const me = address.toLowerCase();
+    const v = (r.data?.vaults ?? []).filter((x) => x.curator.toLowerCase() === me).sort((a, b) => (b.createdBlock ?? 0) - (a.createdBlock ?? 0))[0];
+    if (v) { saveVault(address, v.address); showVault(v.address); setLost(null); }
+    else setLost({ ...lost, looking: false, miss: true });
+  };
   const [p, setP] = useState<Params>(DEFAULTS);
   const val = validate(p);
   const set = (k: keyof Params) => (s: string) => setP((x) => ({ ...x, [k]: s }));
@@ -170,16 +231,29 @@ function CreateForm() {
             try {
               const ev = decodeEventLog({ abi: factoryAbi, data: log.data, topics: log.topics });
               if (ev.eventName === "VaultCreated") {
-                router.replace(`/create?vault=${(ev.args as { vault: string }).vault}`, { scroll: false });
+                const created = (ev.args as { vault: string }).vault;
+                if (address) saveVault(address, created);
+                showVault(created);
                 return;
               }
             } catch {}
           }
+          setLost({ hash: rc.transactionHash, looking: false, miss: false });
         }}
       >
         Create vault <IconArrow size={16} />
       </button>
       <TxStatus state={tx.state} />
+      {lost && (
+        <Note tone="warn">
+          The create transaction went through, but its receipt did not name the new vault.{" "}
+          <a href={txUrl(lost.hash as `0x${string}`)} target="_blank" rel="noreferrer" className="font-mono underline">{short(lost.hash)}</a>
+          <span className="mt-2 flex flex-wrap items-center gap-2">
+            <button type="button" className={btn.ghost} disabled={lost.looking} onClick={findMine}>{lost.looking ? "Looking…" : "Find my vault"}</button>
+            {lost.miss && <span className="text-[13px]">Not indexed yet. Try again in a few seconds.</span>}
+          </span>
+        </Note>
+      )}
     </div>
   );
 }
