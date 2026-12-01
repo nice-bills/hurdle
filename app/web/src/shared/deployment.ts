@@ -60,5 +60,19 @@ export const deployment = {
     "nativeChaserVault": "0x1a8aF87967abdB94137Da74030702e6b9Ef8aD29",
     "recklessVault": "0xAB735ac15dC3A6b0bDeb852005AfD8eEB95A1D32",
     "recklessPoolId": "0x4633c6763f491be088a6b0be1f5db5903dcd18bf067af03cb377ea3acbbad313"
+  },
+  "v8": {
+    "factory": "0xB356Fdf6EAc09Df48EB0D6eB0b36cE0ECBbf38CA",
+    "factoryStartBlock": 69295723,
+    "vaultCode0": "0xA974cf423cC6D3c5dbC0B9AA559f8d769A311Aee",
+    "vaultCode1": "0x47b4B7E7bBad305B1175b0D8Db42eD9966e0DBf9",
+    "codeHash": "0x8b009a3b0dbd661240f9b1bd87a236b2cc2863d38d2c43c0b727463117703534",
+    "anchorVault": "0xEE56411B152622A2BAdFa1c95Bc41C65f575C4B8"
+  },
+  "backed": {
+    "factory": "0x9a2DCf1Ff8ed30c57C54502cAC81c065D2c4a1Da",
+    "backedCurator": "0xCf002c396153368760345b5E698b5671d902c373",
+    "vault": "0x46E6929b436c1d1f686b24A3673c6B99473dA5E0",
+    "startBlock": 69292119
   }
 } as const;

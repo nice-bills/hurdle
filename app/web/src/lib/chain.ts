@@ -95,8 +95,17 @@ export const LEGACY_POOL: PoolRef = {
 };
 /** v7 (optional): a second factory on the same hook, and vaults on a native ETH / mUSDC pool next to the v6 pool. */
 const V7 = (deployment as { v7?: { factory: string; nativePoolId: string; nativePatientVault: string; nativeChaserVault: string; recklessVault?: string } }).v7;
-export const FACTORIES: Address[] = [ADDR.factory, ...(V7 ? [V7.factory as Address] : [])];
-export const V7_FACTORY = V7?.factory as Address | undefined;
+/** v8 (optional): concentration-neutral carry, a third factory on the same hook and pool. Its vaults pay carry only above their own lazy twin. */
+const V8 = (deployment as { v8?: { factory: string; anchorVault: string } }).v8;
+export const FACTORIES: Address[] = [ADDR.factory, ...(V7 ? [V7.factory as Address] : []), ...(V8 ? [V8.factory as Address] : [])];
+export const V8_FACTORY = V8?.factory as Address | undefined;
+/**
+ * The factory new vaults are created on: v8 when it is deployed, else v7. (Keeps its old name so the create flow, which
+ * another change owns, needs no edit; follow-up: rename to CREATE_FACTORY there. Use FACTORIES / factoryOf to look a vault up.)
+ */
+export const V7_FACTORY = (V8?.factory ?? V7?.factory) as Address | undefined;
+/** The v7 factory itself, for isVault lookups of vaults made on it. */
+export const V7_ONLY_FACTORY = V7?.factory as Address | undefined;
 /** BackedCuratorFactory ("Let others back this vault"); absent until deployed. Its vaults come from the v7 factory. */
 export const BACKED_FACTORY = (deployment as { backed?: { factory?: string } }).backed?.factory as Address | undefined;
 const NATIVE_VAULTS = V7 ? [V7.nativePatientVault, V7.nativeChaserVault].map((a) => a.toLowerCase()) : [];
@@ -114,7 +123,13 @@ export const poolRefFor = (vault: string): PoolRef =>
         : V4_POOL;
 /** The factory that created `vault` (and answers isVault). */
 export const factoryOf = (vault: string): Address =>
-  LEGACY_VAULTS.includes(vault.toLowerCase()) ? (LEGACY.factory as Address) : V7 && V7Vaults().includes(vault.toLowerCase()) ? (V7.factory as Address) : ADDR.factory;
+  LEGACY_VAULTS.includes(vault.toLowerCase())
+    ? (LEGACY.factory as Address)
+    : V8 && vault.toLowerCase() === V8.anchorVault.toLowerCase()
+      ? (V8.factory as Address)
+      : V7 && V7Vaults().includes(vault.toLowerCase())
+        ? (V7.factory as Address)
+        : ADDR.factory;
 function V7Vaults(): string[] {
   const v = V7 as unknown as Record<string, string> | undefined;
   return v ? [v.erc20PatientVault, v.erc20ChaserVault, v.nativePatientVault, v.nativeChaserVault, v.recklessVault].filter(Boolean).map((a) => a.toLowerCase()) : [];
@@ -137,6 +152,7 @@ export const KNOWN_LABELS: Record<string, { name: string; note: string }> = {
       .filter(([k]) => (V7 as unknown as Record<string, string> | undefined)?.[k])
       .map(([k, name, note]) => [(V7 as unknown as Record<string, string>)[k].toLowerCase(), { name, note }]),
   ),
+  ...(V8 ? { [V8.anchorVault.toLowerCase()]: { name: "Anchor (v8)", note: "static ±1.2% range, mWETH/mUSDC: leverage alone earns no carry" } } : {}),
   [LEGACY.patientVault.toLowerCase()]: { name: `Patient (${LEGACY_VER})`, note: "±10% range, read-only since v6" },
   [LEGACY.chaserVault.toLowerCase()]: { name: `Chaser (${LEGACY_VER})`, note: "±2% range, read-only since v6" },
   [LEGACY.recklessVault.toLowerCase()]: { name: `Reckless (${LEGACY_VER})`, note: "±1% range, fired on-chain 2026-11-26 15:58 UTC" },

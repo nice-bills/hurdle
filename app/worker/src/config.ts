@@ -43,6 +43,19 @@ export interface Deployment {
     recklessVault?: Address;
     recklessPoolId?: string;
   };
+  /**
+   * v8 (concentration-neutral carry): its own factory on the same hook, mocks and mWETH/mUSDC pool. Vaults made on it pay
+   * carry only above max(par, lazy twin). The anchor vault is a static +-120 tick demo: nothing re-ranges it, so no bot
+   * manages it (it is not in v7Vaults()); the keeper settles it like any vault the indexer finds. Optional.
+   */
+  v8?: {
+    factory: Address;
+    factoryStartBlock: number;
+    vaultCode0: Address;
+    vaultCode1: Address;
+    codeHash: string;
+    anchorVault: Address;
+  };
   /** ParHistory (par as a public oracle): the keeper checkpoints the v6 and native pools through pokeMany. Optional. */
   parHistory?: Address;
   /** Earlier deployment (v5), read-only: the worker never keeps it. */
@@ -132,5 +145,9 @@ export const v7Vaults = (): string[] =>
   deployment.v7
     ? [deployment.v7.erc20PatientVault, deployment.v7.erc20ChaserVault, deployment.v7.nativePatientVault, deployment.v7.nativeChaserVault].map((a) => a.toLowerCase())
     : [];
-/** Factories the indexer follows: v6 and, when deployed, v7. */
-export const factories = (): Address[] => [deployment.factory, ...(deployment.v7 ? [deployment.v7.factory] : [])];
+/** Factories the indexer follows: v6 and, when deployed, v7 and v8. */
+export const factories = (): Address[] => [
+  deployment.factory,
+  ...(deployment.v7 ? [deployment.v7.factory] : []),
+  ...(deployment.v8 ? [deployment.v8.factory] : []),
+];

@@ -44,6 +44,7 @@ const LABELS: Record<string, string> = {
         ...(deployment.v7.recklessVault ? { [lc(deployment.v7.recklessVault)]: "Reckless (native ETH, v7)" } : {}),
       }
     : {}),
+  ...(deployment.v8 ? { [lc(deployment.v8.anchorVault)]: "Anchor (static ±1.2%, v8)" } : {}),
   ...(deployment.legacy
     ? {
         [lc(deployment.legacy.patientVault)]: "Patient (v4)",
@@ -167,7 +168,9 @@ export async function scanRange(client: Client, known: Set<string>, from: number
 /** Cursor per factory: a redeploy (new factory) indexes from its own start block; old rows stay. */
 const V6_CURSOR = `events:${deployment.factory.toLowerCase()}`;
 /** v7 adds a second factory: its own cursor key, seeded below from the v6 cursor but never past the v7 start block. */
-const CURSOR = deployment.v7 ? `events:${deployment.factory.toLowerCase()}+${deployment.v7.factory.toLowerCase()}` : V6_CURSOR;
+const V67_CURSOR = deployment.v7 ? `events:${deployment.factory.toLowerCase()}+${deployment.v7.factory.toLowerCase()}` : V6_CURSOR;
+/** v8 adds a third: again a new key, seeded from the previous one but never past the v8 start block. */
+const CURSOR = deployment.v8 ? `${V67_CURSOR}+${deployment.v8.factory.toLowerCase()}` : V67_CURSOR;
 
 export async function persist(db: Db, res: ScanResult, cursorTo: number) {
   const c = await db.connect();
@@ -298,7 +301,12 @@ export async function runIndexer(db: Db, client: Client, signal: { stopped: bool
       const safe = head - env.confirmations;
       state.head = head;
       let cur = await getCursor(db, CURSOR);
-      if (cur === null && CURSOR !== V6_CURSOR && deployment.v7) {
+      if (cur === null && deployment.v8 && CURSOR !== V67_CURSOR) {
+        // previous key (v6 + v7 factories), else the v6 key: never start past what the new factory has not yet emitted
+        const old = (await getCursor(db, V67_CURSOR)) ?? (await getCursor(db, V6_CURSOR));
+        if (old !== null) cur = Math.min(old, deployment.v8.factoryStartBlock - 1);
+      }
+      if (cur === null && CURSOR !== V6_CURSOR && deployment.v7 && !deployment.v8) {
         const old = await getCursor(db, V6_CURSOR);
         if (old !== null) cur = Math.min(old, deployment.v7.factoryStartBlock - 1);
       }
