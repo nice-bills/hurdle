@@ -114,6 +114,36 @@ move (`test_hooklessPoolParIsWashable`). A snapshot has to be written from the p
 pool's whole history, so an existing pool cannot be retrofitted with a hook: the vault runs on a new pool whose hook is on
 the factory's allowlist (the v7 factory allows the v6 `HurdleHook`; a hook that inherits `HurdleOracle` can be added to a new factory).
 
+## Back a curator (underwriter market)
+
+Anyone can stake behind a curator's bond. `src/BackedCurator.sol` is a contract that IS the vault's curator (the vault is unchanged and the curator stays `immutable`): its constructor creates the vault through the live `HurdleVaultFactory`, so the vault address is known at once and the vault is in that factory's `isVault` registry. `BackedCuratorFactory.create` deploys one per vault.
+
+- Backers `back(amount)` token1 into `vault.postBond` for transferable hBACK tokens (1:1 first, fair value after). The bond is locked until firing, so the exit while live is selling hBACK on any market: its price is a market price on the curator's skill.
+- Shortfall shrinks the bond, so bond per token falls pro rata. Carry arrives as vault shares to the contract: `operatorCutBps` to the operator, the rest to hBACK holders by a reward-per-token accumulator. New carry = vault shares held beyond what is accounted; bond shares sit in `bondShares`, not in the curator's balance, and `reclaimBond` returns are tracked apart.
+- The vault never lets its curator send shares, so carry and redemptions are paid by `vault.withdraw` as underlying tokens. After firing anyone calls `reclaim()`, then backers `redeem`.
+- The operator only picks ranges (`rebalance`, `firstDeposit`); it cannot move bond, carry or returned funds. `minBondBps` top-ups now come from anyone.
+
+| Claim | Test |
+|---|---|
+| The BackedCurator is the vault's curator, created through the unchanged factory | `test_createsVaultAsCurator` |
+| First backer mints 1:1 and the bond lands in the vault | `test_firstBackerOneToOne`, `test_secondBackerAtParIsOneToOne` |
+| A late backer after a loss gets more tokens, and nobody is diluted | `test_lateBackerAfterLoss` |
+| A late backer after a gain gets fewer tokens | `test_lateBackerAfterGain` |
+| Carry splits operator cut / pro rata and is paid as underlying | `test_carrySplit` |
+| A transfer mid-period keeps accrual correct | `test_transferMidPeriodKeepsAccrual` |
+| Carry never moves the bond price | `test_carryDoesNotMovePrice` |
+| Shortfall lowers bond per token | `test_shortfallReducesBondPerToken` |
+| A shortfall after carry shrinks claims with the shares held, never above assets | `test_carryHaircutAfterShortfallStaysSolvent` |
+| Firing, reclaim, redeem pays everyone pro rata and empties the contract | `test_firedReclaimRedeemPaysEveryonePro_rataAndEmpties` |
+| Backing a fired vault reverts | `test_cannotBackAfterFiring` |
+| Non-operators cannot rebalance or deposit | `test_nonOperatorCannotRebalance` |
+| The operator cannot extract backer funds | `test_operatorCannotExtractBackerFunds` |
+| Two-step operator transfer; no operator is a passive pool | `test_twoStepOperatorTransfer`, `test_passivePoolNoOperator` |
+| A backer's top-up reopens deposits and rebalances | `test_backerTopUpReopens` |
+| Sum of claims never exceeds assets (invariants) | `test/invariant/BackedCuratorInvariant.t.sol` |
+
+Status: contracts, tests, app (Back tab, create option, badge) and `script/DeployBacked.s.sol` are in. The Unichain Sepolia deploy is not done yet: see [research/backed-curator.md](research/backed-curator.md).
+
 ## ParHistory: par as a public oracle
 
 `src/ParHistory.sol` is a standalone contract (no change to the hook or the vaults) that records par, the passive
@@ -242,6 +272,7 @@ The app, worker and keeper (the Render worker, plus `script/Keeper.s.sol` for sc
 | `src/HurdleVaultFactory.sol` | creates vaults only on allowlisted oracle-hook pools; `isVault` registry; pins the vault code hash |
 | `src/HurdleVaultCode.sol` | publishes the vault creation code as two data contracts for the factory |
 | `src/HurdleOracle.sol` | the oracle as an inheritable base hook (any v4 hook can carry the benchmark); `src/examples/HurdleDynamicFeeHook.sol` is a dynamic-fee example |
+| `src/BackedCurator.sol` | underwriter market: a contract that is a vault's curator, hBACK backing token, carry accumulator, `BackedCuratorFactory` |
 | `src/ParHistory.sol` | par as a public oracle: permissionless checkpoints of the passive-LP benchmark, `parReturn` / `parIndexAt` reads |
 | `test/` | unit tests, v2/v3/v4 feature tests, audit regression tests (`test/audit/`), stateful invariants (`test/invariant/`), benchmark harness vs real v4 accounting, real-swap replay |
 | `data/` | five weeks of real ETH/USDC swaps (Uniswap v3 mainnet) + Python reference (`par_check.py`) |
