@@ -12,7 +12,7 @@ A Uniswap v4 hook and vault for curated liquidity. UHI11 Hookathon, theme "Activ
 
 ## What Hurdle is
 
-- **A par floor.** "Par" is what a passive full-range LP would have earned over the same time. The pool computes it in closed form from its own price and fee counters, with no oracle. Every hourly shortfall against par is paid 100% from a bond the curator posts up front, up to the size of the bond. This is a bond-backed floor, not an unconditional guarantee.
+- **A par floor.** "Par" is what a passive full-range LP would have earned over the same time. The pool computes it in closed form from its own price and fee counters, with no external oracle: prices come from the hook's own time-weighted average, recorded before each swap. Every hourly shortfall against par is paid 100% from a bond the curator posts up front, up to the size of the bond. This is a bond-backed floor, not an unconditional guarantee.
 - **Carry only for skill.** The curator earns 20% carry (a performance fee) only on return above both par and what the vault's own range would have earned if left untouched. Leverage from a narrow range earns nothing.
 - **A market for curator skill.** Anyone can back a curator's bond and receive a transferable `hBACK` token. Backers earn a share of the carry and take shortfalls first. Good curators attract backing, which means a bigger bond and more capacity: reputation-weighted curation where top performers gain AUM (assets under management).
 
