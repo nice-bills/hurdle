@@ -38,37 +38,7 @@ contract DeployBacked is Script {
         address me = vm.addr(pk);
         uint256 pk2 = uint256(keccak256(abi.encode(pk, "hurdle-backer-2")));
         if (phase == 1) {
-            PoolKey memory key = PoolKey({
-                currency0: Currency.wrap(vm.parseJsonAddress(v6, ".currency0")),
-                currency1: Currency.wrap(vm.parseJsonAddress(v6, ".currency1")),
-                fee: uint24(vm.parseJsonUint(v6, ".fee")),
-                tickSpacing: 10,
-                hooks: IHooks(vm.parseJsonAddress(v6, ".hook"))
-            });
-            IPoolManager pm = IPoolManager(vm.parseJsonAddress(v6, ".poolManager"));
-            (uint160 sqrtP, int24 tick,,) = pm.getSlot0(key.toId());
-            vm.startBroadcast(pk);
-            BackedCuratorFactory f = new BackedCuratorFactory(IBackedVaultFactory(vm.parseJsonAddress(v7, ".factory")));
-            BackedCurator b = f.create(key, 2000, 200, 50, 3600, me, 2000, "Hurdle Backing: Backed Patient");
-            usdc.mint(me, BACK1 + 4000e6);
-            usdc.approve(address(b), type(uint256).max);
-            weth.approve(address(b), type(uint256).max);
-            b.back(BACK1);
-            // a1 matching DEPOSIT_WETH at spot, plus 2% slack (idle until the rebalance)
-            uint256 a1 = FullMath.mulDiv(FullMath.mulDiv(DEPOSIT_WETH, sqrtP, 1 << 96), sqrtP, 1 << 96) * 102 / 100;
-            if (Currency.unwrap(key.currency0) != address(weth)) revert("expects currency0 = mWETH");
-            b.firstDeposit(DEPOSIT_WETH, a1, vm.parseJsonAddress(v7, ".depositor"));
-            int24 mid = (tick / 10) * 10;
-            b.rebalance(mid - 950, mid + 950);
-            vm.stopBroadcast();
-            vm.serializeAddress("backed", "factory", address(f));
-            vm.serializeAddress("backed", "backedCurator", address(b));
-            vm.serializeAddress("backed", "vault", address(b.vault()));
-            vm.serializeUint("backed", "startBlock", block.number);
-            vm.writeJson(vm.serializeAddress("backed", "operator", me), outPath);
-            console2.log("factory", address(f));
-            console2.log("backed", address(b));
-            console2.log("vault", address(b.vault()));
+            _phase1(pk, v6, v7, outPath);
         } else {
             string memory j = vm.readFile(outPath);
             BackedCurator b = BackedCurator(payable(vm.parseJsonAddress(j, ".backedCurator")));
@@ -84,5 +54,53 @@ contract DeployBacked is Script {
             vm.stopBroadcast();
             console2.log("second backer", second);
         }
+    }
+
+    function _key(string memory v6) internal view returns (PoolKey memory) {
+        return PoolKey({
+            currency0: Currency.wrap(vm.parseJsonAddress(v6, ".currency0")),
+            currency1: Currency.wrap(vm.parseJsonAddress(v6, ".currency1")),
+            fee: uint24(vm.parseJsonUint(v6, ".fee")),
+            tickSpacing: 10,
+            hooks: IHooks(vm.parseJsonAddress(v6, ".hook"))
+        });
+    }
+
+    function _phase1(uint256 pk, string memory v6, string memory v7, string memory outPath) internal {
+        PoolKey memory key = _key(v6);
+        IPoolManager pm = IPoolManager(vm.parseJsonAddress(v6, ".poolManager"));
+        MockERC20 usdc = MockERC20(vm.parseJsonAddress(v6, ".mUSDC"));
+        MockERC20 weth = MockERC20(vm.parseJsonAddress(v6, ".mWETH"));
+        require(Currency.unwrap(key.currency0) == address(weth), "expects currency0 = mWETH");
+        address me = vm.addr(pk);
+        address depositor = vm.parseJsonAddress(v7, ".depositor");
+        address vf = vm.parseJsonAddress(v7, ".factory");
+        vm.startBroadcast(pk);
+        BackedCuratorFactory f = new BackedCuratorFactory(IBackedVaultFactory(vf));
+        BackedCurator b = f.create(key, 2000, 200, 50, 3600, me, 2000, "Hurdle Backing: Backed Patient");
+        usdc.mint(me, BACK1 + 4000e6);
+        weth.mint(me, DEPOSIT_WETH);
+        usdc.approve(address(b), type(uint256).max);
+        weth.approve(address(b), type(uint256).max);
+        b.back(BACK1);
+        _open(b, pm, key, depositor);
+        vm.stopBroadcast();
+        vm.serializeAddress("backed", "factory", address(f));
+        vm.serializeAddress("backed", "backedCurator", address(b));
+        vm.serializeAddress("backed", "vault", address(b.vault()));
+        vm.serializeUint("backed", "startBlock", block.number);
+        vm.writeJson(vm.serializeAddress("backed", "operator", me), outPath);
+        console2.log("factory", address(f));
+        console2.log("backed", address(b));
+        console2.log("vault", address(b.vault()));
+    }
+
+    function _open(BackedCurator b, IPoolManager pm, PoolKey memory key, address depositor) internal {
+        (uint160 sqrtP, int24 tick,,) = pm.getSlot0(key.toId());
+        // a1 matching DEPOSIT_WETH at spot, plus 2% slack (idle until the rebalance)
+        uint256 a1 = FullMath.mulDiv(FullMath.mulDiv(DEPOSIT_WETH, sqrtP, 1 << 96), sqrtP, 1 << 96) * 102 / 100;
+        b.firstDeposit(DEPOSIT_WETH, a1, depositor);
+        int24 mid = (tick / 10) * 10;
+        b.rebalance(mid - 950, mid + 950);
     }
 }
