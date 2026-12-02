@@ -284,6 +284,19 @@ contract WashBoundTest is Test, Deployers {
         assertGt(vl, 0);
     }
 
+    /// Spot exactly on the vault's lower tick is in range (ticks are inclusive below): its liquidity is not depth.
+    function test_ownLiquidityAtTheLowerTickIsNotCountedAsDepth() public {
+        _setup(12e18, 0, 0);
+        (, int24 spot,,) = manager.getSlot0(key.toId());
+        assertEq(spot, 0, "scenario: price 1:1 is tick 0");
+        vm.prank(CURATOR);
+        vault.rebalance(0, 120);
+        (,, uint128 own) = vault.position();
+        assertGt(own, 0);
+        (, uint256 other) = vault.washBound();
+        assertEq(other, 12e18, "own liquidity excluded when spot == tickLower");
+    }
+
     // ---------------------------------------------------------------------------------------------------------
     // the limit, stated in code (research/exact-par.md section 4)
 
