@@ -35,6 +35,7 @@ export function reloadOnceForChunkFailure(msg = ""): boolean {
     return false; // storage blocked: cannot guard against a loop, so do not reload
   }
   const target = targetFrom(msg);
+  console.warn(`[hurdle] reloading after a chunk failure: ${msg.slice(0, 160)}`); // shows in ?debug=1 logs
   if (target && target !== location.pathname + location.search + location.hash) location.assign(target);
   else location.reload();
   return true;

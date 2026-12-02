@@ -48,6 +48,23 @@ function withSimTimeout<T>(p: Promise<T>): Promise<T> {
   return Promise.race([p, timeout]).finally(() => clearTimeout(t));
 }
 
+/**
+ * When this app just confirmed a tx (e.g. an approve), public RPC nodes can lag a few seconds and simulate the next step
+ * against the old state: back() then reverted in Check with an allowance underflow. Within 30 s of a confirmation, a failed
+ * simulate is retried a few times before it is shown.
+ */
+let lastConfirmedAt = 0;
+async function simulateFresh(args: never) {
+  for (let i = 0; ; i++) {
+    try {
+      return await simulateContract(wagmiConfig, args);
+    } catch (e) {
+      if (i >= 5 || Date.now() - lastConfirmedAt > 30_000) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+}
+
 const IDLE: TxState = { phase: "idle" };
 /**
  * This call site's tx state, kept in the app-level store (lib/tx-store.ts) so it survives route changes: a run keeps
@@ -107,6 +124,7 @@ export function useTx(name?: string) {
           setState({ phase: "failed", label, hash, error: { title: "Reverted onchain", detail: "The transaction was mined but reverted. Open it on the explorer for the trace." } });
           return null;
         }
+        lastConfirmedAt = Date.now();
         setState({ phase: "confirmed", label, hash });
         // Public RPC nodes lag a few seconds behind the receipt; re-read until they catch up (stale share balance seen live).
         qc.invalidateQueries();
@@ -134,7 +152,7 @@ export function useTx(name?: string) {
         if (sdk) {
           // MetaMask SDK on iOS deep-links from inside request(): any await after the tap (an RPC simulate) can use up Safari's
           // user-gesture window and the app opens with no popup. Send first; simulate concurrently only to explain a failure.
-          const simulated = simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never).catch((e) => e);
+          const simulated = simulateFresh({ ...(req as object), account: acct.address, chainId: CHAIN_ID } as never).catch((e) => e);
           setState({ phase: "signing", label });
           try {
             hash = await withSignTimeout(writeContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never));
@@ -145,7 +163,7 @@ export function useTx(name?: string) {
           }
         } else {
           setState({ phase: "simulating", label });
-          const sim = await withSimTimeout(simulateContract(wagmiConfig, { ...(req as object), account: acct.address, chainId: CHAIN_ID } as never));
+          const sim = await withSimTimeout(simulateFresh({ ...(req as object), account: acct.address, chainId: CHAIN_ID } as never));
           setState({ phase: "signing", label });
           hash = await withSignTimeout(writeContract(wagmiConfig, (sim as unknown as { request: never }).request));
         }
