@@ -84,10 +84,11 @@ export function decodeError(e: unknown): DecodedError {
     if (rev instanceof ContractFunctionRevertedError) {
       const name = rev.data?.errorName ?? nameFromRaw((rev as unknown as { raw?: Hex }).raw) ?? rev.reason ?? undefined;
       if (name && ERROR_TEXT[name]) return { title: name, detail: ERROR_TEXT[name], name };
-      if (rev.reason) return { title: "Reverted", detail: humanRequire(rev.reason), name: rev.reason };
+      // a ContractFunctionRevertedError comes from the pre-send check (simulate/estimate): nothing reached the chain
+      if (rev.reason) return { title: "Check failed – nothing was sent", detail: humanRequire(rev.reason), name: rev.reason };
       if (name) return { title: name, detail: "The contract reverted with " + name + ".", name };
       const sig = (rev as unknown as { signature?: string }).signature;
-      return { title: "Reverted", detail: sig ? `Unknown error ${sig}.` : rev.shortMessage, name: sig };
+      return { title: "Check failed – nothing was sent", detail: sig ? `Unknown error ${sig}.` : rev.shortMessage, name: sig };
     }
     const msg = e.shortMessage || e.message;
     if (/insufficient funds/i.test(msg)) return { title: "Not enough ETH for gas", detail: "Get Unichain Sepolia ETH from a faucet, then retry." };
