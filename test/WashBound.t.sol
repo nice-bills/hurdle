@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, console} from "forge-std/Test.sol";
 import {Deployers} from "v4-core/test/utils/Deployers.sol";
 import {Hooks} from "v4-core/src/libraries/Hooks.sol";
 import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
@@ -133,7 +133,9 @@ contract WashBoundTest is Test, Deployers {
     function _wealth() internal returns (uint256 w) {
         uint128 liq = manager.getPositionLiquidity(
             key.toId(),
-            Position.calculatePositionKey(address(modifyLiquidityRouter), lo, hi, bytes32(uint256(uint160(address(this)))))
+            Position.calculatePositionKey(
+                address(modifyLiquidityRouter), lo, hi, bytes32(uint256(uint160(address(this))))
+            )
         );
         if (liq > 0) _collect(address(this));
         (uint160 s,,,) = manager.getSlot0(key.toId());
@@ -324,5 +326,180 @@ contract WashBoundTest is Test, Deployers {
         assertGt(paid, 0);
         assertGt(gain, 0, "known residual: self-supplied depth recycles the wash fees");
         assertLe(uint256(gain), paid, "...but never more than the bond paid out");
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // the limit, measured (research/exact-par.md "Attacker-supplied depth: measured cost")
+
+    /// The attacker's wealth split, valued at the START price (1:1, so token1 terms): wallet + LP position (its actual
+    /// token amounts at the current price, fees included), and vault shares. A fixed valuation price keeps a price
+    /// that a settlement/firing leaves slightly off from showing up as a phantom gain on the wallet.
+    function _parts() internal returns (int256 walletLp, int256 vaultV) {
+        uint128 liq = manager.getPositionLiquidity(
+            key.toId(),
+            Position.calculatePositionKey(
+                address(modifyLiquidityRouter), lo, hi, bytes32(uint256(uint160(address(this))))
+            )
+        );
+        if (liq > 0) _collect(address(this));
+        (uint160 s,,,) = manager.getSlot0(key.toId());
+        uint256 w = _val(t0.balanceOf(address(this)), t1.balanceOf(address(this)), SQRT_PRICE_1_1);
+        if (liq > 0) {
+            (uint256 a0, uint256 a1) = _amounts(s, liq);
+            w += _val(a0, a1, SQRT_PRICE_1_1);
+        }
+        walletLp = int256(w);
+        uint256 sh = vault.balanceOf(address(this));
+        if (sh > 0) {
+            (uint256 p0, uint256 p1) = vault.previewWithdraw(sh);
+            vaultV = int256(_val(p0, p1, SQRT_PRICE_1_1));
+        }
+    }
+
+    struct Cell {
+        uint256 vol; // measured wash input volume
+        uint256 paid; // bond paid to depositors
+        int256 walletLp; // attacker: swap fees paid, LP fees earned back, price impact (net)
+        int256 vaultV; // attacker: par credit received through its vault shares
+    }
+
+    /// Attacker supplies ALL the pool's depth (L3 = 0) `laMult` x L_v, owns all vault shares, washes `volNav` x NAV of
+    /// volume (20%-of-pool round trips), settles one epoch later.
+    function _cell(uint256 laMult, uint256 volNav) internal returns (Cell memory c) {
+        uint256 la = laMult * NAV_HALF;
+        _setup(0, la, 10_000);
+        // the test contract holds ~2^255 of each token: park the excess so wealth sums cannot overflow
+        t0.transfer(address(0xDEAD), t0.balanceOf(address(this)) - 1e27);
+        t1.transfer(address(0xDEAD), t1.balanceOf(address(this)) - 1e27);
+        (int256 w0, int256 v0) = _parts();
+        uint256 bondBefore = vault.bond();
+        (uint64 ts,,,,) = vault.start();
+        uint256 target = volNav * 2 * NAV_HALF; // NAV = 2 * NAV_HALF in token1 terms
+        uint256 amt = la / 5; // 20% of the pool's liquidity per leg
+        if (amt > target / 2) amt = target / 2;
+        uint256 rounds = (target + 2 * amt - 1) / (2 * amt);
+        uint256 step = 3000 / rounds;
+        if (step == 0) step = 1;
+        for (uint256 i; i < rounds; ++i) {
+            vm.warp(block.timestamp + step);
+            vm.roll(block.number + 1);
+            c.vol += _legVol(amt);
+        }
+        vm.warp(ts + EPOCH);
+        vm.roll(block.number + 1);
+        vault.settle();
+        c.paid = bondBefore - vault.bond();
+        (int256 w1, int256 v1) = _parts();
+        c.walletLp = w1 - w0;
+        c.vaultV = v1 - v0;
+    }
+
+    /// One wash round trip; returns its input volume: token0 sold plus token1 paid back (~token1 terms at price 1).
+    function _legVol(uint256 amt) internal returns (uint256 vol) {
+        (uint160 s0,,,) = manager.getSlot0(key.toId());
+        uint256 t0a = t0.balanceOf(address(this));
+        swapRouter.swap(
+            key,
+            IPoolManager.SwapParams(true, -int256(amt), TickMath.MIN_SQRT_PRICE + 1),
+            PoolSwapTest.TestSettings(false, false),
+            ZERO_BYTES
+        );
+        uint256 in0 = t0a - t0.balanceOf(address(this));
+        uint256 t1a = t1.balanceOf(address(this));
+        swapRouter.swap(
+            key, IPoolManager.SwapParams(false, -int256(1e30), s0), PoolSwapTest.TestSettings(false, false), ZERO_BYTES
+        );
+        vol = in0 + (t1a - t1.balanceOf(address(this)));
+    }
+
+    /// a/b as a percent with 2 decimals, signed.
+    function _pct(int256 a, uint256 b) internal pure returns (string memory) {
+        uint256 m = uint256(a < 0 ? -a : a) * 10_000 / b; // hundredths of a percent
+        return
+            string.concat(
+                a < 0 ? "-" : "", vm_toString(m / 100), ".", m % 100 < 10 ? "0" : "", vm_toString(m % 100), "%"
+            );
+    }
+
+    function vm_toString(uint256 x) internal pure returns (string memory) {
+        if (x == 0) return "0";
+        bytes memory d;
+        while (x > 0) {
+            d = abi.encodePacked(bytes1(uint8(48 + (x % 10))), d);
+            x /= 10;
+        }
+        return string(d);
+    }
+
+    /// MEASURED COST of the attacker-supplied-depth wash (the hole test_limit_attackerSuppliedDepthIsNotDeterred pins).
+    /// The attacker is the pool's only LP (La = laMult x L_v; the deposit check needs La >= 2 L_v), owns all depositor
+    /// shares, and washes volNav x NAV in 20%-of-pool round trips. For each cell it measures
+    ///   net   = attacker's wealth change: swap fees paid + LP fees earned back + price impact (walletLp) + par credit
+    ///           received through its vault shares (vaultV),
+    ///   paid  = what the bond paid out because of the wash,
+    /// and asserts the bound found: the wash costs the attacker nothing beyond rounding (walletLp ~ 0: it is its own
+    /// counterparty), net <= paid, and paid <= fee * (L_v / La) * volume (+2%), i.e. at most 0.15% of wash volume when
+    /// La = 2 L_v, and never more than the bond.
+    function test_measure_attackerSuppliedDepthWashCost() public {
+        uint256[3] memory las = [uint256(2), 5, 20];
+        uint256[3] memory vols = [uint256(1), 10, 100];
+        console.log(
+            "La/Lv vol/NAV | measured volume %NAV | bond paid %volume | attacker net %bond | wallet+LP loss %paid"
+        );
+        for (uint256 i; i < 3; ++i) {
+            for (uint256 j; j < 3; ++j) {
+                uint256 snap = vm.snapshotState();
+                Cell memory c = _cell(las[i], vols[j]);
+                int256 net = c.walletLp + c.vaultV;
+                uint256 bond0 = 2e18;
+                console.log(
+                    string.concat(
+                        vm_toString(las[i]),
+                        "x  ",
+                        vm_toString(vols[j]),
+                        "x  |  ",
+                        _pct(int256(c.vol), 2 * NAV_HALF),
+                        " |  ",
+                        _pct(int256(c.paid), c.vol),
+                        " |  ",
+                        _pct(net, bond0),
+                        " |  ",
+                        _pct(c.walletLp, c.paid == 0 ? 1 : c.paid)
+                    )
+                );
+                // the bond is the cap
+                assertLe(c.paid, bond0, "paid more than the bond");
+                // the attacker never gets more than the bond paid, and its swap+LP side costs <= 2% of that credit
+                assertLe(net, int256(c.paid), "net above the bond payout");
+                assertGe(c.walletLp, -int256(c.paid / 50 + 1e12), "wash cost the attacker real money");
+                // the payout is at most the fee the wash created, scaled by L_v / La: paid <= 0.3% * (L_v/La) * volume
+                assertLe(c.paid * las[i] * 1e6, c.vol * 3000 * 102 / 100 * 1, "paid exceeds the fee bound");
+                vm.revertToState(snap);
+            }
+        }
+    }
+
+    /// The check does need La >= 2 L_v: an attacker whose own depth is only 1x L_v cannot even make the first deposit.
+    function test_measure_belowTwoXDepthIsRejected() public {
+        vm.expectRevert(HurdleVaultV9.PoolTooThin.selector);
+        this.setupExternal(0, NAV_HALF, 10_000);
+    }
+
+    function setupExternal(uint256 l3, uint256 la, uint256 alphaBps) external {
+        _setup(l3, la, alphaBps);
+    }
+
+    /// Past ~133x NAV of volume (bond 2e18 / (0.3% x 1/2 x NAV 10e18)) at the minimum 2x depth the wash drains the
+    /// whole bond: the attacker's take is capped by it and not by cost.
+    function test_measure_longWashDrainsTheBondAndNoMore() public {
+        Cell memory c = _cell(2, 200);
+        console.log(
+            string.concat(
+                "2x 200x: paid ", _pct(int256(c.paid), 2e18), " of the bond; net ", _pct(c.walletLp + c.vaultV, 2e18)
+            )
+        );
+        assertLe(c.paid, 2e18, "paid more than the bond");
+        assertGt(c.paid, 1.9e18, "a 200x wash at 2x depth drains the bond");
+        assertLe(c.walletLp + c.vaultV, int256(c.paid));
     }
 }

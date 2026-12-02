@@ -49,6 +49,27 @@ The proof needs `L3` to be third-party liquidity at every price the wash trades 
 
 So v9 does not claim "provably unprofitable under any attacker". It claims: for an attacker who is not itself the pool's liquidity, a wash loses money, with the exact inequality above, and that is enforced on chain. The remaining attacker is bounded by the bond, which is also what the floor premium pays for. v8's APR cap bounded the damage of every case at about 0.91 bp of NAV per hour at the price of making par inexact; v9 trades that bound for exactness. A deployment that wants both can add a settlement-side clip later (par stays exact for reporting and `ParHistory`, and only the bond payout of the fee component is rate-limited); we did not, because it brings the 6-of-831 problem back for depositors.
 
+## 4a. Attacker-supplied depth: measured cost
+
+`WashBoundTest.test_measure_attackerSuppliedDepthWashCost` (and `..._longWashDrainsTheBondAndNoMore`, `..._belowTwoXDepthIsRejected`) put a number on gap 1. The attacker is the pool's only LP (`L3 = 0`, `La` = 2x, 5x or 20x the vault's `Lv`; 1x is refused by the check), owns every depositor share, and washes 20%-of-pool round trips for about 1x, 10x and 100x NAV of volume in one epoch (pool fee 0.3%, bond 20% of NAV). It then settles. All values are token1 at a fixed 1:1 valuation price.
+
+| `La / Lv` | wash volume | bond paid, % of volume | attacker net, % of bond | swap+LP loss, % of paid |
+|---|---|---|---|---|
+| 2x | 1.1x NAV | 0.15% | +0.8% | 0.00% |
+| 2x | 9.2x NAV | 0.15% | +6.9% | 0.00% |
+| 2x | 91.7x NAV | 0.15% | +68.8% | 0.00% |
+| 5x | 0.9x NAV | 0.05% | +0.3% | 0.00% |
+| 5x | 9.2x NAV | 0.06% | +2.8% | 0.00% |
+| 5x | 91.7x NAV | 0.06% | +27.5% | 0.00% |
+| 20x | 1.0x NAV | 0.01% | +0.1% | 0.00% |
+| 20x | 11.0x NAV | 0.01% | +0.8% | 0.00% |
+| 20x | 91.7x NAV | 0.01% | +6.9% | 0.00% |
+| 2x | 183x NAV | bond empty, vault fired | +100% | 0.00% |
+
+(Volume is the measured input of both legs; the nominal 1x/10x/100x targets come out as shown because the second leg buys back at a lower price.)
+
+Plain-English result: **the wash costs the attacker nothing and takes what the bond pays out.** Round trips return the price, and with `L3 = 0` the attacker is its own counterparty: the swap fees it pays come back as LP fees, so price impact and fees net to zero (swap+LP loss is under 0.005% of the payout in every cell). The bond pays depositors about `fee * (Lv / La) * volume`, so the most the check allows (`La = 2 Lv`) is **0.15% of wash volume** at a 0.3% fee tier, and deeper self-supplied pools shrink it in proportion. The bound that holds is the bond, not the cost: about 133x NAV of volume at the minimum depth empties a 20%-of-NAV bond (the 183x case drains it and fires the vault), and the attacker's profit is then the whole bond share its shares claim. What the table does not price: the attacker's capital in the pool (at least 2x NAV of value, `La = 2 Lv`), its price risk as the only LP, gas for hundreds of blocks of swaps, and other fee tiers (a 0.05% pool pays one sixth as much per unit of volume). The check makes this attack capital-heavy and slow; it does not make it unprofitable.
+
 ## 5. What is unchanged
 
 Block-open fee-growth snapshots (same-block washes cannot move par), the 30-minute TWAP on the pre-swap tick, the donation block, the sandwich bounds on rebalances, the lazy-twin carry hurdle, the firing rule. `washBound()` is a view returning `(Lv, L3)` for the app.
@@ -56,5 +77,5 @@ Block-open fee-growth snapshots (same-block washes cannot move par), the 30-minu
 ## 6. Tests
 
 - `test/ExactPar.t.sol`: par equals the offchain reference with no cap (`data/par_reference_exact.py`, reads only the swap CSV) to within 0.001 bp at every settlement of the three real weeks, including 2026-10-24 past the first settlement the v8 cap clipped (k = 140). `REPLAY=1 forge test --match-contract ExactPar` runs every settlement. A closed-form fuzz, and a 185% APR burst credited in full.
-- `test/WashBound.t.sol`: the fuzz of section 2, the concrete case, the check (reject, boundary, depth thinning, own liquidity excluded) and the limit of section 4.1.
+- `test/WashBound.t.sol`: the fuzz of section 2, the concrete case, the check (reject, boundary, depth thinning, own liquidity excluded), the limit of section 4.1 and its measured cost (section 4a).
 - `test/FeeCapAttack.t.sol` (v8) is unchanged and still tests the v8 vault. Its scenarios (dominant LP washing every block for an epoch, in-range versus idle vault) map to v9 as: the idle vault with `L3 = 0` is the section 4.1 limit; the in-range vault is never drained, in `WashBound.test_inRangeVaultIsNotDrained` and `test_ownInRangeLiquidityIsNotCountedAsDepth` (FeeCapAttack itself is not ported: its cap assertions have no v9 meaning).
