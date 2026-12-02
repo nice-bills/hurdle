@@ -134,7 +134,7 @@ Explorer: [Blockscout](https://unichain-sepolia.blockscout.com).
 ## Run the tests
 
 ```sh
-forge test      # all suites (Dec 2, v9: 536 passed, 0 failed, 9 skipped); the real-swap replay needs REPLAY_CSV
+forge test      # all suites (Dec 2, v10: 773 passed, 0 failed, 13 skipped); the real-swap replay needs REPLAY_CSV
 ./e2e.sh        # build, tests and invariants, replays, par check, UI data, UI smoke
 ```
 
