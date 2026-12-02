@@ -63,7 +63,7 @@ if step "c. replay both real weeks"; then
 for w in "${WEEKS[@]}"; do IFS=: read -r date scen label <<<"$w"
   echo "-- $date -> demo/out/$scen.csv"
   REPLAY_CSV="data/weeks/$date.csv" REPLAY_OUT="demo/out/$scen.csv" \
-    forge test --match-contract ReplayTest -vv 2>&1 | tee "$SCRATCH/replay-$scen.txt" | tail -8 || true
+    forge test --match-contract "^ReplayTest$" -vv 2>&1 | tee "$SCRATCH/replay-$scen.txt" | tail -8 || true
   grep -qE '\[PASS\]' "$SCRATCH/replay-$scen.txt" && ! grep -qE '\[FAIL' "$SCRATCH/replay-$scen.txt" || die "replay $date did not PASS"
   [ -s "demo/out/$scen.csv" ] || die "replay $date wrote no demo/out/$scen.csv"
 done
@@ -83,7 +83,7 @@ fi
 
 if step "d2. par fixtures reproduce; forge par test over every settlement (REPLAY=1, <= 0.001 bp)"; then
 python3 -I data/par_reference.py check || die "committed data/par_reference fixtures differ from a fresh regeneration"
-REPLAY=1 forge test --match-contract ParMatchesOffchain -vv 2>&1 | tee "$SCRATCH/parmatch.txt" | grep -E "week:|settlements compared|max \||tolerance|Suite result" || true
+REPLAY=1 forge test --match-contract "^ParMatchesOffchain$" -vv 2>&1 | tee "$SCRATCH/parmatch.txt" | grep -E "week:|settlements compared|max \||tolerance|Suite result" || true
 grep -q "Suite result: ok. 5 passed; 0 failed; 0 skipped" "$SCRATCH/parmatch.txt" || die "ParMatchesOffchain full run did not pass all 5 tests"
 pass
 fi
