@@ -182,6 +182,7 @@ contract WashBoundTest is Test, Deployers {
 
     /// FUZZ. Third-party depth >= 2 L_v (what the deposit check enforces), any attacker liquidity, any deposit share,
     /// any wash volume: the attacker never profits. (A tolerance of a few wei per swap covers rounding.)
+    /// forge-config: default.fuzz.runs = 1000
     function testFuzz_washNeverProfits(uint256 l3Mult, uint256 laMult, uint256 alphaBps, uint256 rounds, uint256 bps)
         public
     {
@@ -208,6 +209,20 @@ contract WashBoundTest is Test, Deployers {
         assertLt(gain, -int256(1e15), "the attacker must lose a real amount");
         // exact: gain = F*(alpha*L_v - L3)/L3 with alpha*L_v = L3/2  =>  gain = -F/2, and the bond paid F/2.
         assertApproxEqRel(uint256(-gain), paid, 0.02e18, "loss = bond paid (alpha L_v = L3/2)");
+    }
+
+    /// A vault IN RANGE earns the wash fees as a real LP (its concentrated liquidity is a multiple of its full-range
+    /// equivalent), so the dominant-LP wash that drains an idle vault pays the bond nothing here (v8's
+    /// test_attack_inRangeVaultIsNotDrained, for v9's exact par).
+    function test_inRangeVaultIsNotDrained() public {
+        _setup(12e18, 100e18, 10_000);
+        vm.prank(CURATOR);
+        vault.rebalance(-120, 120);
+        uint256 bondBefore = vault.bond();
+        (, uint256 paid) = _attack(24, 500, 112e18);
+        assertEq(paid, 0, "the bond paid an in-range vault");
+        assertEq(vault.bond(), bondBefore);
+        assertFalse(vault.fired());
     }
 
     // ---------------------------------------------------------------------------------------------------------

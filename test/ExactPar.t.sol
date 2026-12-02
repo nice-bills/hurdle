@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {Test} from "forge-std/Test.sol";
+import {Deployers} from "v4-core/test/utils/Deployers.sol";
+import {Hooks} from "v4-core/src/libraries/Hooks.sol";
+import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
+import {HurdleHook} from "../src/HurdleHook.sol";
+import {HookMiner} from "./utils/HookMiner.sol";
 import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 import {ReplayHarnessV9} from "./v9/ReplayV9.t.sol";
 import {FullMath} from "v4-core/src/libraries/FullMath.sol";
@@ -8,8 +14,9 @@ import {HurdleVaultV9} from "../src/v9/HurdleVaultV9.sol";
 
 /// v9: par is EXACT. The v8 vault credited at most 80% APR of fees to par; here there is no cap, and onchain par must
 /// match an offchain computation with no cap to within 0.001 bp at every settlement, on the real mainnet swap weeks,
-/// including the 2026-10-24 week (138% vol) where the cap clipped par in 6 of 166 settlements (the first at k = 140,
-/// where the v8 reference differs from this one: par 0.95169 there vs 0.95180 exact).
+/// including the 2026-10-24 week (138% vol) where the v8 cap clipped par in 6 of 166 settlements (the first at k = 140,
+/// where the v8 reference differs from this one: par 0.95169 there vs 0.95180 exact). The default run replays the last
+/// 31 hours of that week (all six clipped hours); REPLAY=1 replays the whole week.
 ///
 /// Method. The real swaps of a week (data/weeks/<week>.csv) are replayed through a v4 pool with the real
 /// HurdleHook and two vaults (Patient static, Chaser re-centering), exactly as test/Replay.t.sol does. At every
@@ -41,8 +48,8 @@ contract ExactPar is ReplayHarnessV9 {
     bytes32 constant FIXTURE_RANGE = 0xf79b9d444377df3ec481b890a07274665cadb57485415ae260e93f1f76d925a1;
     bytes32 constant FIXTURE_DOWN = 0x70d1bdfe994cabddc4841c1886da3d5f67fae10079aaedbb8f0b9c7af5ce6de3;
     bytes32 constant FIXTURE_VOLATILE = 0x178503ddcec09bd13e862c8173a0bfa6892d10827d720576e3bc76fc8bfb1c1c;
-    /// first settlement where the v8 cap clipped par on the volatile week; the default run goes past it
-    uint256 constant FIRST_CLIPPED = 140;
+    /// the last 31 hours of the volatile week (data/weeks/2026-10-24-tail.csv, the same swaps): all six hours the v8 cap clipped
+    bytes32 constant FIXTURE_TAIL = 0x404a094c9138a866bd9233ff5c8efe97a2503bb95a5a10f74be2b958fc6bf072;
 
     struct RefRow {
         uint256 t;
@@ -64,8 +71,8 @@ contract ExactPar is ReplayHarnessV9 {
     }
 
     /// The week the v8 cap clipped: run past the first clipped settlement (k = 140) in the default profile.
-    function test_parMatchesOffchain_volatileWeek_pastTheOldCap() public {
-        _run("2026-10-24", FIXTURE_VOLATILE, FIRST_CLIPPED + 6);
+    function test_parMatchesOffchain_volatileTail_allSixClippedHours() public {
+        _run("2026-10-24-tail", FIXTURE_TAIL, type(uint256).max);
     }
 
     // ---- REPLAY=1: every settlement of every real week ------------------------------------------------------
@@ -92,42 +99,7 @@ contract ExactPar is ReplayHarnessV9 {
         _checkHashes("2026-10-31", FIXTURE_RANGE);
         _checkHashes("2026-11-07", FIXTURE_DOWN);
         _checkHashes("2026-10-24", FIXTURE_VOLATILE);
-    }
-
-    // ---- the cap is gone: closed form, no clipping, any fee growth -----------------------------------------
-
-    /// par(nav0, s0, s1, dfg) = nav0*(s1/s0) + L*(dfg0*P1 + dfg1) for ANY dfg, however large. (The v8 vault clipped the
-    /// fee term at 80% APR of nav0 x elapsed; this vault has no elapsed argument at all.)
-    function testFuzz_benchmarkIsTheClosedFormWithNoCap(uint128 nav0, uint64 tick0, uint64 tick1, uint128 dfg0, uint128 dfg1)
-        public
-    {
-        nav0 = uint128(bound(nav0, 1e6, 1e30));
-        int24 t0 = int24(int256(bound(tick0, 0, 100_000)) - 50_000);
-        int24 t1 = int24(int256(bound(tick1, 0, 100_000)) - 50_000);
-        uint160 s0 = TickMath.getSqrtPriceAtTick(t0);
-        uint160 s1 = TickMath.getSqrtPriceAtTick(t1);
-        uint256 l = FullMath.mulDiv(nav0, 1 << 96, 2 * uint256(s0));
-        uint256 expect = FullMath.mulDiv(l, 2 * uint256(s1), 1 << 96)
-            + FullMath.mulDiv(FullMath.mulDiv(FullMath.mulDiv(l, dfg0, 1 << 128), s1, 1 << 96), s1, 1 << 96)
-            + FullMath.mulDiv(l, dfg1, 1 << 128);
-        assertEq(_vault().benchmark(nav0, s0, s1, dfg0, dfg1), expect);
-    }
-
-    /// A fee burst of 185% APR for one hour (the volatile week's worst) is credited in full: 21 bp of nav0.
-    function test_aFeeBurstAboveTheOldCapIsCreditedInFull() public {
-        HurdleVaultV9 v = _vault();
-        uint160 s = TickMath.getSqrtPriceAtTick(0);
-        uint256 nav0 = 1e24;
-        uint256 l = nav0 / 2; // price 1
-        uint256 burst = nav0 * 185 / 100 / 8760; // 185% APR for an hour, in token1
-        uint256 dfg1 = FullMath.mulDiv(burst, 1 << 128, l);
-        assertApproxEqAbs(v.benchmark(nav0, s, s, 0, dfg1), nav0 + burst, 1e3);
-        assertGt(burst, nav0 * 80 / 100 / 8760 * 2, "more than 2x what the v8 cap allowed for that hour");
-    }
-
-    function _vault() internal returns (HurdleVaultV9) {
-        _setUp(1_000_000, TickMath.getSqrtPriceAtTick(0));
-        return patient;
+        _checkHashes("2026-10-24-tail", FIXTURE_TAIL);
     }
 
     function _requireReplayFlag() internal {
@@ -230,4 +202,52 @@ contract ExactPar is ReplayHarnessV9 {
         }
         return string(s);
     }
+}
+
+/// The closed form, on its own (cheap setUp, so the fuzz is fast).
+contract ExactParClosedForm is Test, Deployers {
+    HurdleVaultV9 internal vault;
+
+    function setUp() public {
+        vm.warp(1_000_000);
+        deployFreshManagerAndRouters();
+        deployMintAndApprove2Currencies();
+        uint160 flags = uint160(Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_INITIALIZE_FLAG | Hooks.BEFORE_DONATE_FLAG);
+        (, bytes32 salt) = HookMiner.find(address(this), flags, type(HurdleHook).creationCode, abi.encode(manager));
+        HurdleHook hook = new HurdleHook{salt: salt}(manager);
+        (key,) = initPool(currency0, currency1, IHooks(address(hook)), 3000, 60, SQRT_PRICE_1_1);
+        vault = new HurdleVaultV9(manager, key, address(0xC0), 2000, 200, 50, 3600, 0);
+    }
+
+    // ---- the cap is gone: closed form, no clipping, any fee growth -----------------------------------------
+
+    /// par(nav0, s0, s1, dfg) = nav0*(s1/s0) + L*(dfg0*P1 + dfg1) for ANY dfg, however large. (The v8 vault clipped the
+    /// fee term at 80% APR of nav0 x elapsed; this vault has no elapsed argument at all.)
+    function testFuzz_benchmarkIsTheClosedFormWithNoCap(uint128 nav0, uint64 tick0, uint64 tick1, uint128 dfg0, uint128 dfg1)
+        public
+    {
+        nav0 = uint128(bound(nav0, 1e6, 1e30));
+        int24 t0 = int24(int256(bound(tick0, 0, 100_000)) - 50_000);
+        int24 t1 = int24(int256(bound(tick1, 0, 100_000)) - 50_000);
+        uint160 s0 = TickMath.getSqrtPriceAtTick(t0);
+        uint160 s1 = TickMath.getSqrtPriceAtTick(t1);
+        uint256 l = FullMath.mulDiv(nav0, 1 << 96, 2 * uint256(s0));
+        uint256 expect = FullMath.mulDiv(l, 2 * uint256(s1), 1 << 96)
+            + FullMath.mulDiv(FullMath.mulDiv(FullMath.mulDiv(l, dfg0, 1 << 128), s1, 1 << 96), s1, 1 << 96)
+            + FullMath.mulDiv(l, dfg1, 1 << 128);
+        assertEq(vault.benchmark(nav0, s0, s1, dfg0, dfg1), expect);
+    }
+
+    /// A fee burst of 185% APR for one hour (the volatile week's worst) is credited in full: 21 bp of nav0.
+    function test_aFeeBurstAboveTheOldCapIsCreditedInFull() public {
+        HurdleVaultV9 v = vault;
+        uint160 s = TickMath.getSqrtPriceAtTick(0);
+        uint256 nav0 = 1e24;
+        uint256 l = nav0 / 2; // price 1
+        uint256 burst = nav0 * 185 / 100 / 8760; // 185% APR for an hour, in token1
+        uint256 dfg1 = FullMath.mulDiv(burst, 1 << 128, l);
+        assertApproxEqAbs(v.benchmark(nav0, s, s, 0, dfg1), nav0 + burst, 1e3);
+        assertGt(burst, nav0 * 80 / 100 / 8760 * 2, "more than 2x what the v8 cap allowed for that hour");
+    }
+
 }

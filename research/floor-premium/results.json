@@ -7,6 +7,7 @@
    "median_bond_change_no_premium": -0.1807311421477149,
    "breakeven_mean_bps": 15829.380336072063,
    "breakeven_median_bps": 15914.480418359744,
+   "breakeven_p75_bps": 1115.0442333018873,
    "at_0bps": {
     "mean": -0.37181118305206323,
     "median": -0.1807311421477149,
@@ -45,6 +46,7 @@
    "median_bond_change_no_premium": -0.06651585923882125,
    "breakeven_mean_bps": 17277.70859361044,
    "breakeven_median_bps": 14067.298970985576,
+   "breakeven_p75_bps": 1031.349192999187,
    "at_0bps": {
     "mean": -0.19923778545259044,
     "median": -0.06651585923882125,
@@ -83,6 +85,7 @@
    "median_bond_change_no_premium": -0.03325792961941014,
    "breakeven_mean_bps": 17440.398169128457,
    "breakeven_median_bps": 14067.298970985576,
+   "breakeven_p75_bps": 1031.349192999187,
    "at_0bps": {
     "mean": -0.1068405267138577,
     "median": -0.03325792961941014,
