@@ -114,6 +114,12 @@ async function firstDepositSqrt(events: VaultEvent[], ref: PoolRef): Promise<big
   return poolSqrtAtBlock(dep.block, ref);
 }
 
+/** "Hurdle Backing: Steady ETH" -> "Steady ETH"; the bare default "Hurdle Backing" names nothing. */
+function backedName(tokenName: string | null): string | null {
+  const m = tokenName?.match(/^Hurdle Backing: (.+)$/);
+  return m ? m[1].trim().slice(0, 32) || null : null;
+}
+
 function summarize(
   reg: Registry["vaults"][number] & { name?: string | null },
   data: Record<string, unknown>,
@@ -137,7 +143,7 @@ function summarize(
   return {
     address: reg.address,
     // built-in vaults keep their names; otherwise the curator's name, then the indexer's label
-    label: known?.name ?? reg.name ?? reg.label ?? null,
+    label: known?.name ?? reg.name ?? reg.label ?? backedName(s("curatorName")),
     builtin: Boolean(known),
     note: known?.note ?? null,
     curator: (s("curator") ?? reg.curator).toLowerCase(),

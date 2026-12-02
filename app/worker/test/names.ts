@@ -13,9 +13,11 @@ const db = { query: (sql: string, p?: unknown[]) => pg.query(sql, p) } as never;
 
 const curator = privateKeyToAccount(generatePrivateKey());
 const other = privateKeyToAccount(generatePrivateKey());
+const operator = privateKeyToAccount(generatePrivateKey()); // a BackedCurator operator: may name its vault
 const VAULT = "0x7854B8DEF4707C7969ABB2070D8E42418D43171F" as Address;
 const handler = makeNames(db, {
   readCurator: async (v) => { if (v.toLowerCase() !== VAULT.toLowerCase()) throw new Error("revert"); return curator.address; },
+  readOperator: async (_c, v) => (v.toLowerCase() === VAULT.toLowerCase() ? operator.address : null),
   verify: (a) => verifyMessage(a),
 });
 const server = createServer((req, res) => void handler(req, res)).listen(0);
@@ -37,6 +39,11 @@ assert.equal(r.body.name, "Blue Chip");
 // someone else cannot
 r = await post({ vault: VAULT, name: "Scam", signature: await sign(other, VAULT, "Scam") });
 assert.equal(r.status, 401);
+// a backed vault's operator can (the curator is its BackedCurator contract); then the curator restores the name
+r = await post({ vault: VAULT, name: "Op Name", signature: await sign(operator, VAULT, "Op Name") });
+assert.equal(r.status, 200, JSON.stringify(r.body));
+r = await post({ vault: VAULT, name: "Blue Chip", signature: await sign(curator, VAULT, "Blue Chip") });
+assert.equal(r.status, 200, JSON.stringify(r.body));
 // a signature for another name does not carry over
 r = await post({ vault: VAULT, name: "Scam", signature: await sign(curator, VAULT, "Blue Chip") });
 assert.equal(r.status, 401);

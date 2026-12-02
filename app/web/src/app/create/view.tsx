@@ -151,7 +151,7 @@ function Steps({ vault }: { vault: string | null }) {
               <h2 className="text-[22px] font-medium tracking-[-0.02em]">Your vault is live</h2>
               <Addr value={v.address} className="mt-1 text-ink-2" />
             </div>
-            {!notCurator && !v.builtin && !backed && <VaultNameField vault={v.address} current={v.label} initial={pendingName() || undefined} />}
+            {!notCurator && !v.builtin && <VaultNameField vault={v.address} current={v.label} initial={pendingName() || undefined} />}
             <Link href={`/vaults/${v.address}`} className={btn.primary + " w-full"}>Open vault</Link>
           </div>
         )}
