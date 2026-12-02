@@ -249,4 +249,35 @@ contract FloorPremiumTest is BackedBaseV9 {
         uint256 val1 = FullMath.mulDiv(vault.nav(), backed.carryShares(), vault.totalSupply());
         assertApproxEqRel(val1, val0, 0.0005e18, "carry value unchanged by the premium");
     }
+
+    /// BackedCurator remembers the lift it has already seen: after each sync liftSeen equals the vault's premiumLift,
+    /// so a second premium settlement is not counted twice.
+    function test_backedLiftSeenTracksThePremiumLift() public {
+        _backedWith(500);
+        _open(2e18);
+        _gain(); // the curator needs free shares for the lift to exist
+        _back(B1, 1e6);
+        for (uint256 i; i < 3; ++i) {
+            vm.warp(block.timestamp + EPOCH);
+            vm.prank(KEEPER);
+            vault.settle();
+            _back(B1, 1e6); // syncs
+            assertEq(backed.liftSeen(), vault.premiumLift(), "liftSeen follows premiumLift");
+        }
+        assertGt(vault.premiumLift(), 0);
+    }
+
+    /// premiumYieldBps = premiumBps x depositor NAV / bond value (what backers earn from the premium alone).
+    function test_premiumYieldBpsIsPremiumTimesDepositorNavOverBond() public {
+        _backedWith(300);
+        _open(2e18);
+        _gain(); // the backed curator holds free (carry) shares: they are not depositors
+        _back(B1, 1e6);
+        assertGt(vault.balanceOf(address(backed)), 0);
+        uint256 t = vault.totalSupply();
+        uint256 dep = t - vault.bondShares() - vault.balanceOf(address(backed));
+        uint256 expected = FullMath.mulDiv(FullMath.mulDiv(vault.nav(), dep, t), 300, backed.bondValue());
+        assertGt(expected, 0);
+        assertEq(backed.premiumYieldBps(), expected);
+    }
 }
