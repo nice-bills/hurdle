@@ -83,6 +83,8 @@ export interface VaultSummary {
   isVault: boolean;
   /** made on the v8 factory: carry is paid only above max(par, the vault's own lazy twin) */
   isV8?: boolean;
+  /** v9 floor premium, bps per year of depositor value; null on v7/v8 vaults */
+  premiumBps?: number | null;
 }
 
 export interface PoolState {

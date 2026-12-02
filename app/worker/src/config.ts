@@ -56,6 +56,13 @@ export interface Deployment {
     codeHash: string;
     anchorVault: Address;
   };
+  /** v9 (exact par, floor premium): its own factory on the same hook and pool, plus a BackedCuratorFactory that makes v9 vaults. Optional. */
+  v9?: {
+    factory: Address;
+    factoryStartBlock: number;
+    backedFactory?: Address;
+    demoVault?: Address;
+  };
   /** ParHistory (par as a public oracle): the keeper checkpoints the v6 and native pools through pokeMany. Optional. */
   parHistory?: Address;
   /** Earlier deployment (v5), read-only: the worker never keeps it. */
@@ -145,9 +152,10 @@ export const v7Vaults = (): string[] =>
   deployment.v7
     ? [deployment.v7.erc20PatientVault, deployment.v7.erc20ChaserVault, deployment.v7.nativePatientVault, deployment.v7.nativeChaserVault].map((a) => a.toLowerCase())
     : [];
-/** Factories the indexer follows: v6 and, when deployed, v7 and v8. */
+/** Factories the indexer follows: v6 and, when deployed, v7, v8 and v9. */
 export const factories = (): Address[] => [
   deployment.factory,
   ...(deployment.v7 ? [deployment.v7.factory] : []),
   ...(deployment.v8 ? [deployment.v8.factory] : []),
+  ...(deployment.v9 ? [deployment.v9.factory] : []),
 ];
