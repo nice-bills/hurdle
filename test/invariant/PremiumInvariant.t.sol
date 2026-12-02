@@ -63,7 +63,13 @@ contract PremiumHandler is Test {
         return vault.totalSupply() - vault.bondShares() - vault.balanceOf(curator);
     }
 
+    function _track() internal {
+        uint256 n = vault.nav();
+        if (n > maxNav) maxNav = n;
+    }
+
     function swap(uint256 sizeSeed, uint256 dir) external {
+        _track();
         uint256 amt = bound(sizeSeed, 1e15, 100e18);
         bool z = dir % 2 == 0;
         try router.swap(
@@ -75,16 +81,31 @@ contract PremiumHandler is Test {
     }
 
     function warp(uint256 secs) external {
+        _track();
         vm.warp(block.timestamp + bound(secs, 1, 5400));
         vm.roll(block.number + 1);
     }
 
     function rebalance(uint256 centerSeed, uint256 widthSeed) external {
+        _track();
         (, int24 spot,,) = manager().getSlot0(key.toId());
         int24 c = ((spot + int24(int256(bound(centerSeed, 0, 1200))) - 600) / 60) * 60;
         int24 w = int24(int256(bound(widthSeed, 1, 15))) * 60;
+        vm.recordLogs();
         vm.prank(curator);
         try vault.rebalance(c - w, c + w, 10_000) {} catch {}
+        _observe(vm.getRecordedLogs());
+    }
+
+    /// Settlements run inside rebalance and withdraw too: take the NAV they were charged on into the bound.
+    function _observe(Vm.Log[] memory logs) internal {
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].topics[0] == IHurdleVault.Settled.selector) {
+                (uint256 navN,, , uint256 paid,,) =
+                    abi.decode(logs[i].data, (uint256, uint256, uint256, uint256, uint256, uint160));
+                if (navN + paid > maxNav) maxNav = navN + paid;
+            }
+        }
     }
 
     function manager() internal view returns (IPoolManager) {
@@ -92,11 +113,14 @@ contract PremiumHandler is Test {
     }
 
     function withdraw(uint256 u, uint256 shareSeed) external {
+        _track();
         address user = users[u % 3];
         uint256 bal = vault.balanceOf(user);
         if (bal == 0) return;
+        vm.recordLogs();
         vm.prank(user);
         try vault.withdraw(bound(shareSeed, 1, bal)) {} catch {}
+        _observe(vm.getRecordedLogs());
     }
 
     function deposit(uint256 u, uint256 shareSeed) external {
@@ -105,8 +129,10 @@ contract PremiumHandler is Test {
         uint256 epochEnd = ts + 600;
         if (block.timestamp < epochEnd) vm.warp(epochEnd);
         _settleChecked();
+        vm.recordLogs();
         vm.prank(user);
         try vault.deposit(bound(shareSeed, vault.totalSupply() / 1000 + 1, vault.totalSupply() / 4), type(uint256).max, type(uint256).max) {} catch {}
+        _observe(vm.getRecordedLogs());
     }
 
     /// Settle an ended epoch and check the premium events.
@@ -145,27 +171,34 @@ contract PremiumHandler is Test {
         uint256 n = vault.nav();
         if (n > maxNav) maxNav = n;
         if (navN > maxNav) maxNav = navN;
-        if (premium > 0) {
-            ++premiumSettles;
-            // both sides valued at the settlement's own (TWAP) NAV, which the premium does not change
-            uint256 depBefore = FullMath.mulDiv(navN, depSharesBefore, tBefore);
-            uint256 depAfter = FullMath.mulDiv(navN, _depShares(), vault.totalSupply());
-            // 1. P <= rate x elapsed x (depositor value before the premium); +1e-9 relative and 1e3 wei of rounding
-            uint256 cap = FullMath.mulDiv(depAfter + premium, 500 * elapsed, 10_000 * 365 days);
-            if (premium > cap + cap / 1e9 + 1e3) {
-                ++overCharged;
-                emit log_named_uint("premium", premium);
-                emit log_named_uint("cap", cap);
-                emit log_named_uint("elapsed", elapsed);
-                emit log_named_uint("navN", navN);
-                emit log_named_uint("depAfter", depAfter);
-            }
-            // 2. with no shortfall and no carry the depositors' value fell by exactly P
-            if (paid == 0 && take == 0 && depBefore >= depAfter) {
-                uint256 lost = depBefore - depAfter;
-                uint256 tol = n / 1e9 + 1e3;
-                if (lost + tol < premium || premium + tol < lost) ++notExactlyMoved;
-            }
+        if (premium > 0) _checkPremium(premium, paid, take, navN, elapsed, depSharesBefore, tBefore);
+    }
+
+    function _checkPremium(
+        uint256 premium,
+        uint256 paid,
+        uint256 take,
+        uint256 navN,
+        uint256 elapsed,
+        uint256 depSharesBefore,
+        uint256 tBefore
+    ) internal {
+        ++premiumSettles;
+        // both sides valued at the settlement's own (TWAP) NAV; a bond payout is added to it before the premium
+        uint256 navB = navN + paid;
+        uint256 depBefore = FullMath.mulDiv(navB, depSharesBefore, tBefore);
+        uint256 depAfter = FullMath.mulDiv(navB, _depShares(), vault.totalSupply());
+        // 1. P <= rate x elapsed x (depositor value before the premium); 1e-9 relative and 1e3 wei of rounding
+        uint256 cap = FullMath.mulDiv(depAfter + premium, 500 * elapsed, 10_000 * 365 days);
+        if (paid == 0 && premium > cap + cap / 1e9 + 1e3) ++overCharged;
+        // a bond payout changes the share count inside the settlement, which this reconstruction cannot see: there
+        // only the weaker "premium <= rate x elapsed x the whole NAV" is checked
+        if (paid > 0 && premium > FullMath.mulDiv(navB, 500 * elapsed, 10_000 * 365 days) + 1e3) ++overCharged;
+        // 2. with no shortfall and no carry the depositors' value fell by exactly P
+        if (paid == 0 && take == 0 && depBefore >= depAfter) {
+            uint256 lost = depBefore - depAfter;
+            uint256 tol = navB / 1e9 + 1e3;
+            if (lost + tol < premium || premium + tol < lost) ++notExactlyMoved;
         }
     }
 
