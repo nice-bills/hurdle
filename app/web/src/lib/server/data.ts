@@ -1,5 +1,5 @@
 import type { Address } from "viem";
-import { ADDR, FACTORIES, D, KNOWN_LABELS, LEGACY, LEGACY_POOL, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolRefFor, type PoolRef } from "@/lib/chain";
+import { ADDR, FACTORIES, D, HIDDEN_VAULTS, KNOWN_LABELS, LEGACY, LEGACY_POOL, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolRefFor, type PoolRef } from "@/lib/chain";
 import { bondToUsd, tickFromUsd, usdPerEthFromSqrt, usdPerEthFromTick } from "@/lib/math";
 import { buildSeries } from "@/lib/series";
 import type { DataSource, KeeperRun, Overview, PoolState, VaultDetail, VaultEvent, VaultSummary } from "@/lib/types";
@@ -206,7 +206,7 @@ export function getOverview(): Promise<Overview> {
     const starts = await Promise.all(reg.vaults.map((r) => firstDepositSqrt(byVault.get(r.address) ?? [], poolRefFor(r.address))));
     const all = ordered(live.map((l, i) => summarize({ ...reg.vaults[i], name: reg.names[reg.vaults[i].address] }, l.data as Record<string, unknown>, byVault.get(reg.vaults[i].address) ?? [], starts[i])));
     // current deployment = created at/after the v4 factory start block; v3 vaults are listed separately
-    const vaults = all.filter((v) => !LEGACY_VAULTS.includes(v.address) && (v.createdBlock ?? D.factoryStartBlock) >= D.factoryStartBlock);
+    const vaults = all.filter((v) => !HIDDEN_VAULTS.has(v.address.toLowerCase()) && !LEGACY_VAULTS.includes(v.address) && (v.createdBlock ?? D.factoryStartBlock) >= D.factoryStartBlock);
     const legacyVaults = all.filter((v) => LEGACY_VAULTS.includes(v.address));
     const mark = pool.twapPrice ?? pool.price; // the contract marks NAV at the hook TWAP
     const tvlUsd = vaults.reduce((a, v) => a + (v.nav ? bondToUsd(v.nav, mark) : 0), 0);

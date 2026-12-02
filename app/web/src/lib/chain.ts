@@ -145,6 +145,15 @@ function V7Vaults(): string[] {
   return v ? [v.erc20PatientVault, v.erc20ChaserVault, v.nativePatientVault, v.nativeChaserVault, v.recklessVault].filter(Boolean).map((a) => a.toLowerCase()) : [];
 }
 
+/** Throwaway vaults from manual app testing (Dec 1-2): kept onchain (vaults cannot be deleted), left out of every list. */
+export const HIDDEN_VAULTS = new Set([
+  "0xa609f7a11b15ee12a5fcfb516fa1c9c4b31bc1eb",
+  "0xeccf19f7a1130fefa49df36899dbdf288b6aa0e8",
+  "0x30fdc6d8e1205be1179e0ff6dac9db3cb4e3d72e",
+  "0xea161fb288e800305fb4ecb13b1f626d7e2e2ebf",
+  "0xe6cdaf7292eb73eae51e54562eb4000380274a66",
+]);
+
 export const KNOWN_LABELS: Record<string, { name: string; note: string }> = {
   [deployment.patientVault.toLowerCase()]: { name: "Patient", note: "±10% wide range, re-centered by the demo bot near its edges" },
   [deployment.chaserVault.toLowerCase()]: { name: "Chaser", note: "±2% range, re-centered by the demo bot" },

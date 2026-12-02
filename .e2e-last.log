@@ -8,7 +8,7 @@ HurdleVaultCode runtime 85 bytes (limit 24576), initcode 135 bytes (limit 49152)
 
 === b. forge test (all suites) ===
 |----------------+-----------+-------+---------+----------|
-| PremiumHandler | withdraw  | 21067 | 0       | 0        |
+| PremiumHandler | withdraw  | 21136 | 0       | 0        |
 ╰----------------+-----------+-------+---------+----------╯
 
 [PASS] invariant_sharesAccount() (runs: 256, calls: 128000, reverts: 0)
@@ -16,152 +16,23 @@ HurdleVaultCode runtime 85 bytes (limit 24576), initcode 135 bytes (limit 49152)
 ╭----------------+-----------+-------+---------+----------╮
 | Contract       | Selector  | Calls | Reverts | Discards |
 +=========================================================+
-| PremiumHandler | deposit   | 21392 | 0       | 0        |
+| PremiumHandler | deposit   | 21230 | 0       | 0        |
 |----------------+-----------+-------+---------+----------|
-| PremiumHandler | rebalance | 20993 | 0       | 0        |
+| PremiumHandler | rebalance | 21353 | 0       | 0        |
 |----------------+-----------+-------+---------+----------|
-| PremiumHandler | settle    | 21499 | 0       | 0        |
+| PremiumHandler | settle    | 21160 | 0       | 0        |
 |----------------+-----------+-------+---------+----------|
-| PremiumHandler | swap      | 21519 | 0       | 0        |
+| PremiumHandler | swap      | 21514 | 0       | 0        |
 |----------------+-----------+-------+---------+----------|
-| PremiumHandler | warp      | 21196 | 0       | 0        |
+| PremiumHandler | warp      | 21305 | 0       | 0        |
 |----------------+-----------+-------+---------+----------|
-| PremiumHandler | withdraw  | 21401 | 0       | 0        |
+| PremiumHandler | withdraw  | 21438 | 0       | 0        |
 ╰----------------+-----------+-------+---------+----------╯
 
-Suite result: ok. 6 passed; 0 failed; 0 skipped; finished in 426.45s (1528.34s CPU time)
+Suite result: ok. 6 passed; 0 failed; 0 skipped; finished in 397.90s (1425.23s CPU time)
 
-Ran 64 test suites in 437.45s (1949.30s CPU time): 533 tests passed, 0 failed, 9 skipped (542 total tests)
-Ran 64 test suites in 437.45s (1949.30s CPU time): 533 tests passed, 0 failed, 9 skipped (542 total tests)
+Ran 64 test suites in 413.55s (1494.97s CPU time): 533 tests passed, 0 failed, 9 skipped (542 total tests)
+Ran 64 test suites in 413.55s (1494.97s CPU time): 533 tests passed, 0 failed, 9 skipped (542 total tests)
 
 === c. replay both real weeks ===
 -- 2026-10-31 -> demo/out/range-week.csv
-  patient day fired (x100): 0
-  chaser day fired (x100): 0
-  chaser par 1e18: 1001844655348380565
-  min depositor/par 1e18 over all settlements: 1000070301729012813
-
-Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 24.71s (24.71s CPU time)
-
-Ran 1 test suite in 24.72s (24.71s CPU time): 1 tests passed, 0 failed, 0 skipped (1 total tests)
--- 2026-11-07 -> demo/out/down-week.csv
-  patient day fired (x100): 616
-  chaser day fired (x100): 0
-  chaser par 1e18: 1077932757139313352
-  min depositor/par 1e18 over all settlements: 1000045477636197806
-
-Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 24.05s (24.04s CPU time)
-
-Ran 1 test suite in 24.06s (24.05s CPU time): 1 tests passed, 0 failed, 0 skipped (1 total tests)
-
-=== d. par check vs offchain reference (<= 0.01 bp) ===
-data/weeks/2026-10-31.csv: 167 settlements
-final par  on-chain 1.001845  offchain 1.001845  diff 0.001 bp
-max |diff| over all settlements 0.001 bp, median 0.000 bp
-epochs at the fee cap: 0 of 166
-data/weeks/2026-11-07.csv: 167 settlements
-final par  on-chain 1.077933  offchain 1.077933  diff 0.000 bp
-max |diff| over all settlements 0.000 bp, median 0.000 bp
-epochs at the fee cap: 0 of 166
-
-=== d2. par fixtures reproduce; forge par test over every settlement (REPLAY=1, <= 0.001 bp) ===
-/home/bills/code/hurdle/data/par_reference/2026-10-31.csv: identical to a fresh regeneration
-/home/bills/code/hurdle/data/par_reference/2026-11-07.csv: identical to a fresh regeneration
-  week: 2026-11-07
-  settlements compared: 24
-  max |par_onchain - par_reference|, 1e-6 bp: 2
-  max |TWAP tick error| (ticks): 0
-  tolerance, 1e-6 bp (0.001 bp): 1000
-  week: 2026-11-07
-  settlements compared: 166
-  max |par_onchain - par_reference|, 1e-6 bp: 225
-  max |TWAP tick error| (ticks): 0
-  tolerance, 1e-6 bp (0.001 bp): 1000
-  week: 2026-10-31
-  settlements compared: 24
-  max |par_onchain - par_reference|, 1e-6 bp: 4
-  max |TWAP tick error| (ticks): 0
-  tolerance, 1e-6 bp (0.001 bp): 1000
-  week: 2026-10-31
-  settlements compared: 166
-  max |par_onchain - par_reference|, 1e-6 bp: 548
-  max |TWAP tick error| (ticks): 0
-  tolerance, 1e-6 bp (0.001 bp): 1000
-Suite result: ok. 5 passed; 0 failed; 0 skipped; finished in 24.04s (50.43s CPU time)
-
-=== e. build UI JSON ===
-demo/out/range-week.json 167 points []
-demo/out/down-week.json 167 points [{'t': 1794542591, 'vault': 'patient', 'type': 'fired', 'note': 'a miss left the bond below 1% of NAV'}]
-
-=== f. UI smoke (headless chromium, 1280 + 390 px) ===
-PASS range-week @1280px (scrollWidth 1265, cards 2)
-PASS range-week @390px (scrollWidth 390, cards 2)
-PASS down-week @1280px (scrollWidth 1265, cards 2)
-PASS down-week @390px (scrollWidth 390, cards 2)
-
-=== f2. dApp deposit gate mirrors the v5 contract (unit-level) ===
-ok   fired+parked+deficit, in window -> open
-ok   fired+parked, after window -> window only
-ok   fired+parked, overdue epoch -> open (deposit settles first)
-ok   fired+unparked -> NotParked
-ok   empty vault -> empty
-ok   non-fired, no deficit -> open
-ok   non-fired, deficit > 1bp -> deficit
-ok   non-fired, deficit == 1bp -> open (strict >)
-ok   bond shares excluded: 60 owed on half the shares -> blocked
-ok   bond shares excluded: 40 -> open
-ok   curator free shares excluded too
-ok   non-fired, frozen + window closed
-deposit gate: all checks pass
-
-=== g. live read-only check (E2E_LIVE=1) ===
-patientVault 0x22e97BDB1E4B29033b729B0B7B6D59B56C9d095B  nav=5942757649 [5.942e9]  fired=false  bond=599997116 [5.999e8]
-chaserVault 0xaCd6a6228D29a099BA269B2b3d39745b24C3fD24  nav=6077596283 [6.077e9]  fired=false  bond=601148172 [6.011e8]
-recklessVault 0x45ADcEcE45Cade3f8850019fAcf34ed99D0DF82D  nav=5842404796 [5.842e9]  fired=true  bond=0
-
-=== h. dApp smoke (E2E_APP=1; live app, 1280 + 390 px) ===
-PASS / @1280px (h1 "85%", scrollWidth 1265, ready in 3.6s)
-PASS / @390px (h1 "85%", scrollWidth 390, ready in 3.2s)
-PASS /vaults @1280px (h1 "Vaults", scrollWidth 1265, ready in 3.0s)
-PASS /vaults @390px (h1 "Vaults", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0x22e97BDB1E4B29033b729B0B7B6D59B56C9d095B @1280px (h1 "Patient", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0x22e97BDB1E4B29033b729B0B7B6D59B56C9d095B @390px (h1 "Patient", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0xaCd6a6228D29a099BA269B2b3d39745b24C3fD24 @1280px (h1 "Chaser", scrollWidth 1265, ready in 3.1s)
-PASS /vaults/0xaCd6a6228D29a099BA269B2b3d39745b24C3fD24 @390px (h1 "Chaser", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0x45ADcEcE45Cade3f8850019fAcf34ed99D0DF82D @1280px (h1 "Reckless", scrollWidth 1265, ready in 3.1s)
-PASS /vaults/0x45ADcEcE45Cade3f8850019fAcf34ed99D0DF82D @390px (h1 "Reckless", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0xe6cdaf7292eb73eae51e54562eb4000380274a66 @1280px (h1 "Vault 0xe6c…a66", scrollWidth 1265, ready in 3.1s)
-PASS /vaults/0xe6cdaf7292eb73eae51e54562eb4000380274a66 @390px (h1 "Vault 0xe6c…a66", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0xea161fb288e800305fb4ecb13b1f626d7e2e2ebf @1280px (h1 "Vault 0xea1…ebf", scrollWidth 1265, ready in 3.1s)
-PASS /vaults/0xea161fb288e800305fb4ecb13b1f626d7e2e2ebf @390px (h1 "Vault 0xea1…ebf", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0x7235e889dfa28198e64fa30744ec6241b7f9e38e @1280px (h1 "Vault 0x723…38e", scrollWidth 1265, ready in 3.1s)
-PASS /vaults/0x7235e889dfa28198e64fa30744ec6241b7f9e38e @390px (h1 "Vault 0x723…38e", scrollWidth 390, ready in 3.1s)
-PASS /vaults/0x2e2e92cc0902fc092dbf6b7f4db091196ad1480f @1280px (h1 "Vault 0x2e2…80f", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0x2e2e92cc0902fc092dbf6b7f4db091196ad1480f @390px (h1 "Vault 0x2e2…80f", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0x30fdc6d8e1205be1179e0ff6dac9db3cb4e3d72e @1280px (h1 "Vault 0x30f…72e", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0x30fdc6d8e1205be1179e0ff6dac9db3cb4e3d72e @390px (h1 "Vault 0x30f…72e", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0xee56411b152622a2badfa1c95bc41c65f575c4b8 @1280px (h1 "Anchor (v8)", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0xee56411b152622a2badfa1c95bc41c65f575c4b8 @390px (h1 "Anchor (v8)", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0x46e6929b436c1d1f686b24a3673c6b99473da5e0 @1280px (h1 "Vault 0x46e…5e0", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0x46e6929b436c1d1f686b24a3673c6b99473da5e0 @390px (h1 "Vault 0x46e…5e0", scrollWidth 390, ready in 3.1s)
-PASS /vaults/0xeccf19f7a1130fefa49df36899dbdf288b6aa0e8 @1280px (h1 "Steady Eth", scrollWidth 1265, ready in 3.1s)
-PASS /vaults/0xeccf19f7a1130fefa49df36899dbdf288b6aa0e8 @390px (h1 "Steady Eth", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0xa609f7a11b15ee12a5fcfb516fa1c9c4b31bc1eb @1280px (h1 "Vault 0xa60…1eb", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0xa609f7a11b15ee12a5fcfb516fa1c9c4b31bc1eb @390px (h1 "Vault 0xa60…1eb", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0xab735ac15dc3a6b0bdeb852005afd8eeb95a1d32 @1280px (h1 "Reckless (ETH, v7)", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0xab735ac15dc3a6b0bdeb852005afd8eeb95a1d32 @390px (h1 "Reckless (ETH, v7)", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0x1a8af87967abdb94137da74030702e6b9ef8ad29 @1280px (h1 "Chaser (ETH)", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0x1a8af87967abdb94137da74030702e6b9ef8ad29 @390px (h1 "Chaser (ETH)", scrollWidth 390, ready in 3.1s)
-PASS /vaults/0xdacde96d06576f46aad0a4d120ddf659a92bd0ef @1280px (h1 "Patient (ETH)", scrollWidth 1265, ready in 3.1s)
-PASS /vaults/0xdacde96d06576f46aad0a4d120ddf659a92bd0ef @390px (h1 "Patient (ETH)", scrollWidth 390, ready in 3.1s)
-PASS /vaults/0x7e8e237f230eee3ac762a8ebed1b98b497ef3db9 @1280px (h1 "Chaser (v7)", scrollWidth 1265, ready in 3.1s)
-PASS /vaults/0x7e8e237f230eee3ac762a8ebed1b98b497ef3db9 @390px (h1 "Chaser (v7)", scrollWidth 390, ready in 3.1s)
-PASS /vaults/0x7854b8def4707c7969abb2070d8e42418d43171f @1280px (h1 "Patient (v7)", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0x7854b8def4707c7969abb2070d8e42418d43171f @390px (h1 "Patient (v7)", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0xe4192e10c36d46bfbe8acd7dde5e1e0978410c50 @1280px (h1 "Patient (v5)", scrollWidth 1265, ready in 3.1s)
-PASS /vaults/0xe4192e10c36d46bfbe8acd7dde5e1e0978410c50 @390px (h1 "Patient (v5)", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0xd4d69331910e6753b26984d6a082bb16aa972398 @1280px (h1 "Chaser (v5)", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0xd4d69331910e6753b26984d6a082bb16aa972398 @390px (h1 "Chaser (v5)", scrollWidth 390, ready in 3.0s)
-PASS /vaults/0x594560b41d30dc10d82a2633757036b840c07075 @1280px (h1 "Reckless (v5)", scrollWidth 1265, ready in 3.0s)
-PASS /vaults/0x594560b41d30dc10d82a2633757036b840c07075 @390px (h1 "Reckless (v5)", scrollWidth 390, ready in 3.0s)
-PASS /integrate @1280px (h1 "Docs", scrollWidth 1265, ready in 3.0s)
