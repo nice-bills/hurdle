@@ -92,5 +92,18 @@
     "demoBackedCurator": "0xA2a78c764D803F8353EfB5DA6F2deaC657618643",
     "demoVault": "0x7235E889Dfa28198E64fA30744eC6241b7F9e38e",
     "premiumBps": 200
+  },
+  "v10": {
+    "factory": "0x7821F3eFB00bE742e48dd5B43e770bf8D8F64f70",
+    "factoryStartBlock": 69395135,
+    "vaultCode0": "0x7CAE371cD02D40Ce22C732eB96A52E30ba941d28",
+    "vaultCode1": "0xb21dC53A94aB1B515d5181AB7F5E14F58eaF7a97",
+    "codeHash": "0x5c86777bee70bbe2291a1dc88a667d6f7de6c8c2e2ca4bd9f19e0ce09ab8c559",
+    "backedFactory": "0x8E6866aD279713D60Fc500b8Ed7AFcce292585A6",
+    "backedStartBlock": 69395135,
+    "parHistory": "0x52c80F9215F74D1aF32a620833231dA315A8C1a7",
+    "demoBackedCurator": "0xec65c9bfd080025F0F00adb70F3c675D135C48AC",
+    "demoVault": "0x2d367e97F0eb50B2d584e491505DDDd52a27be02",
+    "premiumBps": 200
   }
 }

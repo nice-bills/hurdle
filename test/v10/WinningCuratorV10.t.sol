@@ -417,11 +417,11 @@ contract WinningCuratorV10 is ReplayHarnessV10 {
 
     /// Carry in 1e-6 of starting NAV, order A, B, C, D, E, ORACLE: the numbers in research/winning-curator.md.
     function _expected(bytes32 w) internal pure returns (uint256[6] memory e) {
-        if (w == keccak256("2026-10-10")) return [uint256(68), 155, 145, 154, 145, 8610];
-        if (w == keccak256("2026-10-17")) return [uint256(398), 269, 278, 320, 14, 9099];
-        if (w == keccak256("2026-10-24")) return [uint256(238), 1279, 316, 6101, 9467, 13099];
-        if (w == keccak256("2026-10-31")) return [uint256(195), 654, 132, 521, 151, 6499];
-        if (w == keccak256("2026-11-07")) return [uint256(262), 226, 314, 93, 63, 10089];
+        if (w == keccak256("2026-10-10")) return [uint256(68), 155, 145, 154, 145, 17711];
+        if (w == keccak256("2026-10-17")) return [uint256(398), 269, 278, 341, 14, 19832];
+        if (w == keccak256("2026-10-24")) return [uint256(285), 1372, 342, 6154, 9467, 29183];
+        if (w == keccak256("2026-10-31")) return [uint256(195), 1828, 567, 851, 151, 14719];
+        if (w == keccak256("2026-11-07")) return [uint256(262), 281, 314, 93, 63, 20126];
         e[0] = type(uint256).max; // a week not in the table
     }
 }

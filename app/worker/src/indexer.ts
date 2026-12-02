@@ -172,7 +172,9 @@ const V67_CURSOR = deployment.v7 ? `events:${deployment.factory.toLowerCase()}+$
 /** v8 adds a third: again a new key, seeded from the previous one but never past the v8 start block. */
 const V678_CURSOR = deployment.v8 ? `${V67_CURSOR}+${deployment.v8.factory.toLowerCase()}` : V67_CURSOR;
 /** v9 adds a fourth: again a new key, seeded from the previous one but never past the v9 start block. */
-const CURSOR = deployment.v9 ? `${V678_CURSOR}+${deployment.v9.factory.toLowerCase()}` : V678_CURSOR;
+const V6789_CURSOR = deployment.v9 ? `${V678_CURSOR}+${deployment.v9.factory.toLowerCase()}` : V678_CURSOR;
+/** v10 adds a fifth: again a new key, seeded from the previous one but never past the v10 start block. */
+const CURSOR = deployment.v10 ? `${V6789_CURSOR}+${deployment.v10.factory.toLowerCase()}` : V6789_CURSOR;
 
 export async function persist(db: Db, res: ScanResult, cursorTo: number) {
   const c = await db.connect();
@@ -303,7 +305,11 @@ export async function runIndexer(db: Db, client: Client, signal: { stopped: bool
       const safe = head - env.confirmations;
       state.head = head;
       let cur = await getCursor(db, CURSOR);
-      if (cur === null && deployment.v9 && CURSOR !== V678_CURSOR) {
+      if (cur === null && deployment.v10 && CURSOR !== V6789_CURSOR) {
+        const old = (await getCursor(db, V6789_CURSOR)) ?? (await getCursor(db, V678_CURSOR)) ?? (await getCursor(db, V67_CURSOR)) ?? (await getCursor(db, V6_CURSOR));
+        if (old !== null) cur = Math.min(old, deployment.v10.factoryStartBlock - 1);
+      }
+      if (cur === null && deployment.v9 && CURSOR !== V678_CURSOR && !deployment.v10) {
         const old = (await getCursor(db, V678_CURSOR)) ?? (await getCursor(db, V67_CURSOR)) ?? (await getCursor(db, V6_CURSOR));
         if (old !== null) cur = Math.min(old, deployment.v9.factoryStartBlock - 1);
       }
