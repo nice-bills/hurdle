@@ -73,7 +73,8 @@ contract HurdleVaultTestV10 is VaultFixtureV10 {
         (uint256 nav, uint256 bench, uint256 carry, uint256 paid) = _settled(vault);
         assertEq(paid, 0);
         assertGt(nav, bench, "curator should beat par");
-        assertGt(hurdle, bench, "the lazy twin sits above par: carry is paid on the excess over it");
+        // v10: the twin earns only what its range earned, so it can sit at par (hurdle = max(par, twin)); never below it.
+        assertGe(hurdle, bench, "the hurdle is never below par");
         assertGt(nav, hurdle, "curator should beat its lazy twin");
         assertApproxEqAbs(carry, (nav - hurdle) * 2000 / 10_000, 1);
         // Curator's new shares are worth exactly the carry.
@@ -700,6 +701,6 @@ contract HurdleVaultTestV10 is VaultFixtureV10 {
         assertEq(hi, 1200);
         assertEq(liq, 670006784040079145948);
         assertEq(MockERC20(Currency.unwrap(currency0)).balanceOf(address(vault)), 0);
-        assertEq(MockERC20(Currency.unwrap(currency1)).balanceOf(address(vault)), 4257145289429284057);
+        assertEq(MockERC20(Currency.unwrap(currency1)).balanceOf(address(vault)), 4257145289429284056); // 1 wei less than v9: the 1-unit pin on the twin range costs a wei
     }
 }

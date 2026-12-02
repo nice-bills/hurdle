@@ -15,8 +15,8 @@ code_size_limit = 30000
 
 # See more config options https://github.com/foundry-rs/foundry/tree/master/config
 
-# The v9 vault is 25.2 KB with the default optimizer and 23.3 KB with the IR pipeline at runs = 1, so the deployed
-# bytecode is built with `FOUNDRY_PROFILE=deploy` (check `FOUNDRY_PROFILE=deploy forge build --sizes`: HurdleVaultV9 must
+# The v10 vault is over 25 KB with the default optimizer and 24.3 KB with the IR pipeline at runs = 1, so the deployed
+# bytecode is built with `FOUNDRY_PROFILE=deploy` (check `FOUNDRY_PROFILE=deploy forge build --sizes`: HurdleVaultV10 must
 # be under 24,576). Tests run on the default pipeline for build speed; `code_size_limit` lets its 25 KB build deploy there.
 [profile.deploy]
 src = "src"

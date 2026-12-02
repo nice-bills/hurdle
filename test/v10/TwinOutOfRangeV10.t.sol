@@ -5,11 +5,9 @@ pragma solidity ^0.8.26;
 import {TickMath} from "v4-core/src/libraries/TickMath.sol";
 import {VaultFixtureV10} from "./VaultFixtureV10.sol";
 
-/// Pins what the lazy twin does once price leaves its range (research/lazy-twin-out-of-range.md). The twin is credited
-/// with the pool-wide fee growth, as if it were always in range. A real static copy earns only while in range, so the
-/// credit is an UPPER BOUND: exact for an epoch spent in range, too high after an excursion. These tests state both
-/// halves: the overstatement is at least the fee growth earned while out of range and at most all fee growth (so it is measurable and bounded), and
-/// it only ever errs toward a higher hurdle (less carry), never a lower one.
+/// Pins what the lazy twin does once price leaves its range (research/lazy-twin-out-of-range.md). v9 credited the twin
+/// the pool-wide fee growth, an upper bound that overstated it after an excursion. v10 credits the growth INSIDE its
+/// range, so the twin is exact for an epoch spent in range and after an excursion alike (research/v10-design.md).
 contract TwinOutOfRangeTestV10 is VaultFixtureV10 {
     function _swing(int24 centre, int24 amp, uint256 n) internal {
         for (uint256 i; i < n; ++i) _moveTo(i % 2 == 0 ? centre + amp : centre - amp);
@@ -38,7 +36,9 @@ contract TwinOutOfRangeTestV10 is VaultFixtureV10 {
         return vault.lazyTwin(g.n0, g.s0, g.s1, d0, d1);
     }
 
-    function test_excursionOverstatesTwinByAtLeastTheOutOfRangeFees() public {
+    /// v10: after the same excursion the twin is credited only the fees its range earned, so it is the static vault's
+    /// exact twin (no out-of-range credit, unlike v9's pool-wide credit), and the static vault earns no carry.
+    function test_excursionDoesNotOverstateTheTwin() public {
         vault = _newVault(1e18);
         _recenter(vault, 120);
         G memory g;
@@ -54,20 +54,16 @@ contract TwinOutOfRangeTestV10 is VaultFixtureV10 {
         g.s1 = TickMath.getSqrtPriceAtTick(hook.twapTick(key.toId()));
         assertGt(g.b0 - g.a0 + g.b1 - g.a1, 0, "scenario: the pool charged fees while the vault was out of range");
 
+        // The ceiling (all pool-wide growth) leaves the credit alone: it is the inside growth that binds.
         uint256 asBuilt = _twin(g, c0 - g.f0, c1 - g.f1);
-        uint256 outCredit = _twin(g, g.b0 - g.a0, g.b1 - g.a1) - _twin(g, 0, 0); // twin credit for the pure out-of-range fees
+        uint256 noFees = _twin(g, 0, 0);
+        assertGt(asBuilt, noFees, "the twin earned something in range");
+        uint256 outCredit = _twin(g, g.b0 - g.a0, g.b1 - g.a1) - noFees; // what v9 would have credited for the out-of-range fees only
 
         // The static vault IS its own exact twin (it earns only while in range): settle and compare.
         (uint256 nav,, uint256 carry, uint256 paid) = _settled(vault);
-        uint256 exact = nav + paid;
-        // 1. The twin as built is too high by at least the credit for fees earned while the range was untouched, and by
-        // no more than the credit for all fee growth (the crossings into and out of range do earn in range).
-        assertGe(asBuilt + 4, exact + outCredit, "overstatement is smaller than the out-of-range credit");
-        assertLe(asBuilt, exact + _twin(g, c0 - g.f0, c1 - g.f1) - _twin(g, 0, 0), "overstatement exceeds the whole fee credit");
-        assertGt(outCredit, 0, "scenario: the out-of-range credit is real money");
-        assertLt(nav, asBuilt, "vault is below the twin as built");
-
-        // 3. Conservative direction: a static vault never beats the twin as built, so it earns no carry.
+        assertApproxEqRel(nav + paid, asBuilt, 1e12, "twin must equal the static vault, with no out-of-range credit");
+        assertGt(outCredit, 0, "scenario: the out-of-range credit v9 gave is real money");
         assertEq(carry, 0, "static vault earned carry");
     }
 

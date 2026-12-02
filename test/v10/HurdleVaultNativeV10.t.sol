@@ -515,7 +515,8 @@ contract HurdleVaultNativeTestV10 is Test, Deployers {
         (uint256 nav, uint256 bench, uint256 carry, uint256 paid) = _settled(vault);
         assertEq(paid, 0);
         assertGt(nav, bench, "curator should beat par");
-        assertGt(hurdle, bench, "the lazy twin sits above par: carry is paid on the excess over it");
+        // v10: the twin earns only what its range earned, so it can sit at par (hurdle = max(par, twin)); never below it.
+        assertGe(hurdle, bench, "the hurdle is never below par");
         assertGt(nav, hurdle, "curator should beat its lazy twin");
         assertApproxEqAbs(carry, (nav - hurdle) * 2000 / 10_000, 1);
         uint256 curatorValue = vault.balanceOf(CURATOR) * nav / vault.totalSupply();
