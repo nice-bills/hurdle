@@ -6,8 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { decodeEventLog, formatUnits, isAddress, maxUint256, parseUnits, type Address } from "viem";
 import { useAccount, useReadContract, useReadContracts } from "wagmi";
-import { backedCuratorAbi, backedCuratorFactoryAbi, erc20Abi, factoryAbi, vaultAbi } from "@/shared/abis";
-import { ADDR, BACKED_FACTORY, BOND, CHAIN_ID, POOL_KEY, V7_FACTORY, WETH_IS_0, txUrl } from "@/lib/chain";
+import { backedCuratorAbi, backedCuratorFactoryAbi, backedCuratorFactoryV9Abi, erc20Abi, factoryAbi, hurdleVaultFactoryV9Abi, vaultAbi } from "@/shared/abis";
+import { ADDR, BACKED_FACTORY, BOND, CHAIN_ID, CREATE_IS_V9, POOL_KEY, V7_FACTORY, WETH_IS_0, txUrl } from "@/lib/chain";
 import { useOverview, useVaultDetail } from "@/lib/hooks";
 import { fmtEth, fmtNum, fmtToken, fmtUsd, short } from "@/lib/format";
 import { bondToUsd, usdPerEthFromTick } from "@/lib/math";
@@ -20,18 +20,20 @@ import { useIsBacked } from "@/components/back-panel";
 import { NAME_MAX, cleanName, pendingName, setPendingName } from "@/lib/vault-names";
 import { IconArrow, IconCheck } from "@/components/icons";
 
-type Params = { carry: string; minBond: string; dev: string; epoch: string };
-const DEFAULTS: Params = { carry: "20", minBond: "2", dev: "50", epoch: "3600" };
+type Params = { carry: string; minBond: string; dev: string; epoch: string; premium: string };
+/** premium default: 2%/yr, from research/floor-premium.md (the cap is 5%; no rate makes an average curator whole) */
+const DEFAULTS: Params = { carry: "20", minBond: "2", dev: "50", epoch: "3600", premium: "2" };
 
 function validate(p: Params) {
-  const carry = Math.round(Number(p.carry) * 100), minBond = Math.round(Number(p.minBond) * 100), dev = Math.round(Number(p.dev)), epoch = Math.round(Number(p.epoch));
+  const carry = Math.round(Number(p.carry) * 100), minBond = Math.round(Number(p.minBond) * 100), dev = Math.round(Number(p.dev)), epoch = Math.round(Number(p.epoch)), premium = Math.round(Number(p.premium) * 100);
   const errs: Partial<Record<keyof Params, string>> = {};
   if (!(carry >= 0 && carry <= 5000)) errs.carry = "Between 0% and 50%.";
   if (!(minBond >= 100 && minBond <= 5000)) errs.minBond = "Between 1% and 50%.";
   if (!(dev > 0)) errs.dev = "Must be above 0.";
   else if (4 * dev > minBond) errs.dev = `4 × deviation must be ≤ minBond in bps (${minBond}): max ${Math.floor(minBond / 4)}.`;
   if (!(epoch >= 600)) errs.epoch = "At least 600 seconds.";
-  return { carry, minBond, dev, epoch, errs, ok: Object.keys(errs).length === 0 };
+  if (CREATE_IS_V9 && !(premium >= 0 && premium <= 500)) errs.premium = "Between 0% and 5%.";
+  return { carry, minBond, dev, epoch, premium, errs, ok: Object.keys(errs).length === 0 };
 }
 
 /** The vault this wallet just created, kept per curator so a failed navigation or a reload can't lose it. */
@@ -217,6 +219,7 @@ function CreateForm() {
       {val.errs.dev && <Note tone="warn">Max tick deviation: {val.errs.dev}</Note>}
       <Disclosure label="Advanced">
         <NumField id="c-dev" label="Max tick deviation" unit="ticks" value={p.dev} onChange={set("dev")} err={val.errs.dev} />
+        {CREATE_IS_V9 && <NumField id="c-premium" label="Floor premium" unit="%/yr" value={p.premium} onChange={set("premium")} err={val.errs.premium} />}
       </Disclosure>
       {address && <button
         className={btn.primary + " w-full sm:w-auto"}
@@ -225,7 +228,10 @@ function CreateForm() {
           setPendingName(cleanName(name));
           if (backable && BACKED_FACTORY) {
             // the operator (you) picks ranges; the new BackedCurator is the vault's curator and anyone can back it
-            const brc = await tx.run("Create vault", { address: BACKED_FACTORY, abi: backedCuratorFactoryAbi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch, address!, cutBps, cleanName(name) ? `Hurdle Backing: ${cleanName(name)}` : "Hurdle Backing"] } as never);
+            const nm = cleanName(name) ? `Hurdle Backing: ${cleanName(name)}` : "Hurdle Backing";
+            const brc = await tx.run("Create vault", CREATE_IS_V9
+              ? { address: BACKED_FACTORY, abi: backedCuratorFactoryV9Abi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch, val.premium, address!, cutBps, nm] } as never
+              : { address: BACKED_FACTORY, abi: backedCuratorFactoryAbi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch, address!, cutBps, nm] } as never);
             if (!brc) return;
             for (const log of brc.logs) {
               try {
@@ -241,7 +247,9 @@ function CreateForm() {
             setLost({ hash: brc.transactionHash, looking: false, miss: false });
             return;
           }
-          const rc = await tx.run("Create vault", { address: V7_FACTORY ?? ADDR.factory, abi: factoryAbi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch] });
+          const rc = await tx.run("Create vault", CREATE_IS_V9
+            ? { address: V7_FACTORY, abi: hurdleVaultFactoryV9Abi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch, val.premium] } as never
+            : { address: V7_FACTORY ?? ADDR.factory, abi: factoryAbi, functionName: "create", args: [POOL_KEY, val.carry, val.minBond, val.dev, val.epoch] });
           if (!rc) return;
           for (const log of rc.logs) {
             try {

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { formatUnits, maxUint256, parseUnits, type Address } from "viem";
 import { useQuery } from "@tanstack/react-query";
 import { useAccount, usePublicClient, useReadContract, useReadContracts } from "wagmi";
-import { backedCuratorAbi, erc20Abi } from "@/shared/abis";
+import { backedCuratorAbi, backedCuratorV9Abi, erc20Abi } from "@/shared/abis";
 import { ADDR, BACKED_START_BLOCK, BOND, CHAIN_ID } from "@/lib/chain";
 import { fmtBond } from "@/lib/unit";
 import { TxStatus, useTx } from "@/lib/tx";
@@ -50,6 +50,7 @@ function useBackedState(curator: Address) {
       { ...c, functionName: "pendingCarry", args: [me] },
       { chainId: CHAIN_ID, address: BOND.address, abi: erc20Abi, functionName: "balanceOf", args: [me] },
       { chainId: CHAIN_ID, address: BOND.address, abi: erc20Abi, functionName: "allowance", args: [me, curator] },
+      { chainId: CHAIN_ID, address: curator, abi: backedCuratorV9Abi, functionName: "premiumYieldBps" }, // v9 only: fails on older backed vaults
     ],
   });
   const g = <T,>(i: number, d: T) => (r.data?.[i]?.status === "success" ? (r.data[i].result as T) : d);
@@ -65,6 +66,7 @@ function useBackedState(curator: Address) {
     carry: g<bigint>(7, 0n),
     bal: g<bigint>(8, 0n),
     allow: g<bigint>(9, 0n),
+    premiumYieldBps: r.data?.[10]?.status === "success" ? Number(r.data[10].result as bigint) : null,
     refetch: r.refetch,
   };
 }
@@ -134,6 +136,12 @@ export function BackPanel({ vault, pool }: { vault: VaultSummary; pool: PoolStat
         <Row k={<>Your backing<Term t="backing" /></>} v={`${fmtBond(s.mine)} hBACK`} />
         <Row k={<>Bond per token<Term t="bond per token" /></>} v={s.supply > 0n ? `${fmtBond(s.perToken)} ${BOND.symbol}` : "–"} />
         <Row k="Backers" v={count ?? "–"} />
+        {s.premiumYieldBps != null && (
+          <>
+            <Row k="Premium yield" v={`${(s.premiumYieldBps / 100).toFixed(2)}%/yr of the bond`} />
+            <Row k="Carry" v="on top, varies" />
+          </>
+        )}
       </div>
       {!vault.fired ? (
         <>

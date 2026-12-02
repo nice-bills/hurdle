@@ -97,22 +97,27 @@ export const LEGACY_POOL: PoolRef = {
 const V7 = (deployment as { v7?: { factory: string; nativePoolId: string; nativePatientVault: string; nativeChaserVault: string; recklessVault?: string } }).v7;
 /** v8 (optional): concentration-neutral carry, a third factory on the same hook and pool. Its vaults pay carry only above their own lazy twin. */
 const V8 = (deployment as { v8?: { factory: string; anchorVault: string } }).v8;
-export const FACTORIES: Address[] = [ADDR.factory, ...(V7 ? [V7.factory as Address] : []), ...(V8 ? [V8.factory as Address] : [])];
+/** v9 (optional): exact par, a depth check and a floor premium. Its factory and its BackedCuratorFactory both create v9 vaults. */
+const V9 = (deployment as { v9?: { factory: string; backedFactory?: string; backedStartBlock?: number } }).v9;
+export const V9_FACTORY = V9?.factory as Address | undefined;
+export const FACTORIES: Address[] = [ADDR.factory, ...(V7 ? [V7.factory as Address] : []), ...(V8 ? [V8.factory as Address] : []), ...(V9 ? [V9.factory as Address] : [])];
 export const V8_FACTORY = V8?.factory as Address | undefined;
 /**
  * The factory new vaults are created on: v8 when it is deployed, else v7. (Keeps its old name so the create flow, which
  * another change owns, needs no edit; follow-up: rename to CREATE_FACTORY there. Use FACTORIES / factoryOf to look a vault up.)
  */
-export const V7_FACTORY = (V8?.factory ?? V7?.factory) as Address | undefined;
+export const V7_FACTORY = (V9?.factory ?? V8?.factory ?? V7?.factory) as Address | undefined;
 /** The v7 factory itself, for isVault lookups of vaults made on it. */
 export const V7_ONLY_FACTORY = V7?.factory as Address | undefined;
 /** BackedCuratorFactory ("Let others back this vault"); absent until deployed. Its vaults come from the v8 factory. */
 /** Block the BackedCuratorFactory was deployed at: hBACK logs start no earlier. */
 /** Earliest of the v8 (current) and v7 (`backedV7`) BackedCuratorFactory blocks, so hBACK logs of old backed vaults still count. */
-const BACKED_STARTS = [(deployment as { backed?: { startBlock?: number } }).backed?.startBlock, (deployment as { backedV7?: { startBlock?: number } }).backedV7?.startBlock].filter((n): n is number => typeof n === "number");
+const BACKED_STARTS = [V9?.backedStartBlock, (deployment as { backed?: { startBlock?: number } }).backed?.startBlock, (deployment as { backedV7?: { startBlock?: number } }).backedV7?.startBlock].filter((n): n is number => typeof n === "number");
 export const BACKED_START_BLOCK: number = BACKED_STARTS.length ? Math.min(...BACKED_STARTS) : 0;
 /** The factory new backed vaults are created on (its BackedCurators create through the v8 vault factory). Old backed vaults (backedV7) are detected by `curator.vault() == vault`, so they need no factory entry. */
-export const BACKED_FACTORY = (deployment as { backed?: { factory?: string } }).backed?.factory as Address | undefined;
+export const BACKED_FACTORY = (V9?.backedFactory ?? (deployment as { backed?: { factory?: string } }).backed?.factory) as Address | undefined;
+/** True when new vaults are made on v9 (they take a floor premium). */
+export const CREATE_IS_V9 = Boolean(V9);
 const NATIVE_VAULTS = V7 ? [V7.nativePatientVault, V7.nativeChaserVault].map((a) => a.toLowerCase()) : [];
 /** ETH is currency0 like mWETH in the v6 pool, so the price orientation (wethIs0) is the same. */
 export const NATIVE_POOL: PoolRef = { poolId: (V7?.nativePoolId ?? POOL_ID) as Hex, hook: ADDR.hook, wethIs0: true };

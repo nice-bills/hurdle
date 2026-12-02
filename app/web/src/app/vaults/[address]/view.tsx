@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useVaultDetail } from "@/lib/hooks";
-import { txUrl } from "@/lib/chain";
+import { useReadContract } from "wagmi";
+import { hurdleVaultV9Abi } from "@/shared/abis";
+import { CHAIN_ID, txUrl } from "@/lib/chain";
 import { ago, fmtDuration, fmtEth, fmtToken, fmtSignedBp, fmtSignedPct, fmtUsd, short, utc } from "@/lib/format";
 import { UnitToggle, fmtBond, markPrice, money, moneyAlt, unitName, useUnit, type Unit } from "@/lib/unit";
 import { KeeperRuns } from "@/components/keeper-runs";
@@ -154,6 +156,7 @@ function Loaded({ d }: { d: VaultDetail }) {
               <KV k={e.due ? "Epoch over" : "Next settle"} v={v.fired ? "parked" : e.due ? "due now" : <Countdown sec={e.left} />} />
               <KV k="Strategy vs par" v={stratVsPar != null ? fmtPts(stratVsPar) : "–"} />
               <KV k="Shortfall paid · carry" v={unit === "usd" ? `${fmtUsd(v.totals.shortfallPaidUsd)} · ${fmtUsd(v.totals.carryUsd)}` : `${fmtBond(v.totals.shortfallPaid, bondIsWeth)} · ${fmtBond(v.totals.carry, bondIsWeth)} ${bondIsWeth ? "mWETH" : "mUSDC"}`} />
+              <PremiumKV vault={v.address} known={v.premiumBps} />
               <KV k="Max tick deviation" v={`${v.maxTickDeviation}`} />
               <KV k="Rebalances this epoch" v={`${v.rebalancesThisEpoch} / 4`} />
               <div className="flex items-center justify-between gap-3 pt-3"><SourceBadge source={d.source} head={d.head} /><UnitToggle /></div>
@@ -172,6 +175,13 @@ function Stat({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
       <dd className="num mt-1 truncate text-[20px] font-medium tracking-[-0.02em] sm:text-[24px]">{typeof v === "string" ? <Flow value={v} dim /> : v}</dd>
     </div>
   );
+}
+
+/** "Floor premium X%/yr" (v9 vaults only: older vaults have no premiumBps, so the row stays hidden). */
+function PremiumKV({ vault, known }: { vault: string; known?: number | null }) {
+  const r = useReadContract({ chainId: CHAIN_ID, address: vault as `0x${string}`, abi: hurdleVaultV9Abi, functionName: "premiumBps", query: { enabled: known == null, retry: false } });
+  const bps = known ?? (r.data != null ? Number(r.data) : null);
+  return bps == null ? null : <KV k="Floor premium" v={`${bps / 100}%/yr`} />;
 }
 
 function KV({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
