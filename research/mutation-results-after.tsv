@@ -180,7 +180,7 @@ M182	killed	WashBound:WashBoundTest.test_laterDepositRejectedWhenDepthThins	70
 M183	killed	WashBound:WashBoundTest.test_depositRejectedWhenVaultExceedsDepth	54
 M184	killed	WashBound:WashBoundTest.test_laterDepositRejectedWhenDepthThins	67
 M185	killed	WashBound:WashBoundTest.test_ownInRangeLiquidityIsNotCountedAsDepth	92
-M186	survived		686
+M186	survived		500
 M187	killed	FloorPremium:FloorPremiumTest.test_premiumIsBounded	61
 M188	killed	BenchmarkV9:BenchmarkTestV9.testFuzz_realAccounting_matchesFormula	45
 M189	killed	BenchmarkV9:BenchmarkTestV9.testFuzz_realAccounting_matchesFormula	45
@@ -189,6 +189,6 @@ M191	killed	MutationKillsV9:MutationKillsParHistoryV9.test_indexEqualsVaultBench
 M192	killed	MutationKillsV9:MutationKillsParHistoryV9.test_indexEqualsVaultBenchmarkWhenTheCapDoesNotBind	47
 M193	killed	MutationKillsV9:MutationKillsParHistoryV9.test_indexEqualsVaultBenchmarkWhenTheCapDoesNotBind	30
 M194	killed	FloorPremium:FloorPremiumTest.test_backedLiftIsNotCarry	22
-M195	survived		597
-M196	survived		374
-M197	survived		446
+M195	killed	FloorPremium:FloorPremiumTest.test_backedLiftSeenTracksThePremiumLift	25
+M196	killed	FloorPremium:FloorPremiumTest.test_premiumYieldBpsIsPremiumTimesDepositorNavOverBond	23
+M197	killed	FloorPremium:FloorPremiumTest.test_premiumYieldBpsIsPremiumTimesDepositorNavOverBond	19
