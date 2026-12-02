@@ -177,8 +177,11 @@ contract ConcentrationCarryTestV10 is VaultFixtureV10 {
     // 4. manipulation: the hurdle reads only block-open fee growth and the TWAP
     // ---------------------------------------------------------------------
 
-    /// A same-block wash cannot move par, the lazy twin, or therefore the hurdle (both read the block-open fee growth).
-    function test_sameBlockWashCannotMoveHurdle() public {
+    /// A same-block wash cannot move par (block-open fee growth) and cannot LOWER the twin or the hurdle. v10 reads
+    /// the twin's inside growth live (the pool keeps no block-open copy), so a wash inside the twin range can lift it,
+    /// never above the block-open pool-wide ceiling v9 used: see TwinInsideGrowthV10.t.sol, which also shows the lift
+    /// costs the washer more than the carry it can save.
+    function test_sameBlockWashCannotLowerTheHurdle() public {
         vault = _newVault(1e18);
         _skilledEpoch(vault);
         vm.roll(block.number + 1);
@@ -188,12 +191,12 @@ contract ConcentrationCarryTestV10 is VaultFixtureV10 {
         (uint256 g0Ref,) = hook.referenceFeeGrowth(key.toId());
         assertGt(g0Live, g0Ref, "wash did not raise live fee growth");
         (uint256 hurdleAfter, uint256 twinAfter) = _hurdleAndTwin();
-        assertEq(twinAfter, twinBefore, "wash lifted the twin");
-        assertEq(hurdleAfter, hurdleBefore, "wash lifted the hurdle");
+        assertGe(twinAfter, twinBefore, "wash lowered the twin");
+        assertGe(hurdleAfter, hurdleBefore, "wash lowered the hurdle");
         _wash();
         (uint256 hurdleAfter2, uint256 twinAfter2) = _hurdleAndTwin();
-        assertEq(twinAfter2, twinBefore, "second wash lifted the twin");
-        assertEq(hurdleAfter2, hurdleBefore, "second wash lifted the hurdle");
+        assertGe(twinAfter2, twinAfter, "second wash lowered the twin");
+        assertGe(hurdleAfter2, hurdleAfter, "second wash lowered the hurdle");
     }
 
     /// A wash right before settle cannot lower the carry (it can only add real fees to NAV, paid by the washer),

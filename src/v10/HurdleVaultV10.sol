@@ -337,7 +337,7 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
             amount0 += uint256(d0);
             amount1 += uint256(d1);
             // The last liquidity leaving clears the twin's ticks (a vault with no liquidity has no twin).
-            if (_liquidity == 0) _twinHi = _twinLo;
+            if (_liquidity == 0) (_twinLo, _twinHi) = (0, 0);
         }
 
         start.nav = FullMath.mulDiv(start.nav, supply - burn, supply);
@@ -711,12 +711,8 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
     function _resetStart(uint160 s1, uint256 fg0, uint256 fg1, uint256 navValue) private {
         start = Start(uint64(block.timestamp), s1, fg0, fg1, navValue);
         // An empty vault has no range to hold: its twin range's ticks may not exist, so it has no twin (hurdle = par).
-        if (_liquidity > 0) {
-            (_twinLo, _twinHi) = (_tickLower, _tickUpper);
-            _snapTwin(0, 0);
-        } else {
-            _twinHi = _twinLo;
-        }
+        (_twinLo, _twinHi) = _liquidity > 0 ? (_tickLower, _tickUpper) : (int24(0), int24(0));
+        _snapTwin(0, 0);
     }
 
     /// Snapshots the pool's fee growth inside the twin range [_twinLo, _twinHi] as the baseline. A fresh baseline passes
@@ -1075,11 +1071,11 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
         if (narrow && _twinHi != _twinLo) (e0, e1) = _twinEarned(); // read before the old ticks can clear
         if (narrow) (_twinLo, _twinHi) = (tickLower, tickUpper); // the unlock pins whatever twin it finds
         uint128 liq =
-            abi.decode(manager.unlock(abi.encode(uint8(2), abi.encode(tickLower, tickUpper, twap))), (uint128));
+            abi.decode(manager.unlock(abi.encode(uint8(2), tickLower, tickUpper, int256(twap), address(0))), (uint128));
         (_tickLower, _tickUpper, _liquidity) = (tickLower, tickUpper, liq);
         if (narrow) {
-            if (liq > 0) _snapTwin(e0, e1);
-            else _twinHi = _twinLo;
+            if (liq == 0) (_twinLo, _twinHi, e0, e1) = (0, 0, 0, 0);
+            _snapTwin(e0, e1);
         }
         emit Rebalanced(tickLower, tickUpper, liq);
     }
@@ -1181,29 +1177,20 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
         returns (int256 d0, int256 d1)
     {
         BalanceDelta bd = abi.decode(
-            manager.unlock(abi.encode(uint8(0), abi.encode(tickLower, tickUpper, delta, payer))), (BalanceDelta)
+            manager.unlock(abi.encode(uint8(0), tickLower, tickUpper, delta, payer)), (BalanceDelta)
         );
         return (bd.amount0(), bd.amount1());
     }
 
     function unlockCallback(bytes calldata data) external returns (bytes memory) {
         require(msg.sender == address(manager), "PM");
-        (uint8 action, bytes memory payload) = abi.decode(data, (uint8, bytes));
-        BalanceDelta bd;
-        address payer = address(this);
-        if (action == 0) {
-            int24 tickLower;
-            int24 tickUpper;
-            int256 delta;
-            (tickLower, tickUpper, delta, payer) = abi.decode(payload, (int24, int24, int256, address));
-            (bd,) = manager.modifyLiquidity(
-                poolKey, IPoolManager.ModifyLiquidityParams(tickLower, tickUpper, delta, SALT), ""
-            );
-        } else {
-            // action 2: the whole rebalance, settled once inside _rebalanceInUnlock
-            (int24 tickLower, int24 tickUpper, int24 twap) = abi.decode(payload, (int24, int24, int24));
-            return abi.encode(_rebalanceInUnlock(tickLower, tickUpper, twap));
-        }
+        (uint8 action, int24 tickLower, int24 tickUpper, int256 delta, address payer) =
+            abi.decode(data, (uint8, int24, int24, int256, address));
+        // action 2: the whole rebalance (`delta` is the gate TWAP tick), settled once inside _rebalanceInUnlock
+        if (action == 2) return abi.encode(_rebalanceInUnlock(tickLower, tickUpper, int24(delta)));
+        (BalanceDelta bd,) = manager.modifyLiquidity(
+            poolKey, IPoolManager.ModifyLiquidityParams(tickLower, tickUpper, delta, SALT), ""
+        );
         _resolve(poolKey.currency0, bd.amount0(), payer);
         _resolve(poolKey.currency1, bd.amount1(), payer);
         return abi.encode(bd);
