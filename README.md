@@ -92,7 +92,7 @@ Deeper: [par math](research/benchmark-math.md), [concentration-neutral carry](re
 - **The floor is bond-bounded.** Depositors end at par only while the bond lasts. In the backtest, a 5% bond leaves 4.3% of positions below par, up to 3.7% of capital at worst, and an earlier deployment left depositors 0.77% below par after two large drops.
 - **Testnet only, mock tokens, model audits only.** No external human audit yet; do not rely on the floor with meaningful funds. Live flow on the testnet pools is synthetic or replayed.
 - **One pair studied.** The evidence is Uniswap v3 ETH/USDC 0.05% over three 30-day windows and five replayed weeks.
-- **The wash bound has holes.** v9 has no fee cap, so par is exact. A deposit is accepted only while the vault is at most half the pool's third-party in-range liquidity; then a wash trade loses money for any attacker who does not supply that liquidity himself. It is not proved against an attacker who does, against thin price regions away from spot, or against liquidity that leaves after the deposit. For the first, measured in `test_measure_attackerSuppliedDepthWashCost`: an attacker that is the pool's only LP washes for free and the bond pays about 0.15% of wash volume at the minimum allowed depth (0.3% fee tier), so roughly 133x NAV of volume empties a 20% bond. The bond is the only bound on these cases ([research/exact-par.md](research/exact-par.md)).
+- **The wash bound has holes.** v9 has no fee cap, so par is exact. A deposit is accepted only while the vault is at most half the pool's third-party in-range liquidity; then a wash trade loses money for any attacker who does not supply that liquidity himself. It is not proved against an attacker who does, against thin price regions away from spot, or against liquidity that leaves after the deposit. For the first, measured in `test_measure_attackerSuppliedDepthWashCost`: an attacker that is the pool's only LP washes for free and the bond pays about 0.15% of wash volume at the minimum allowed depth (0.3% fee tier), so roughly 133x NAV of volume empties a 20% bond. This needs the vault to sit idle or out of range: a vault in range earns the wash fees as a real LP and the bond pays nothing (`test_inRangeVaultIsNotDrained`), so the curator closes the hole by staying in range. Otherwise the bond is the only bound on these cases ([research/exact-par.md](research/exact-par.md)).
 - **The curator side is costly.** The average curator burns more than half of a 5% bond (2.9% of capital within 7 days), so supply comes from good curators, not average LPs. A static curator netted +2% to +10% of its bond in four calm weeks and lost about 93% of it in a -14% week ([research/curator-economics.md](research/curator-economics.md)).
 
 ## Contracts (Unichain Sepolia, chain 1301)
@@ -127,7 +127,7 @@ Explorer: [Blockscout](https://unichain-sepolia.blockscout.com).
 ## Run the tests
 
 ```sh
-forge test      # all suites (Dec 2, v9: 533 passed, 0 failed, 9 skipped); the real-swap replay needs REPLAY_CSV
+forge test      # all suites (Dec 2, v9: 536 passed, 0 failed, 9 skipped); the real-swap replay needs REPLAY_CSV
 ./e2e.sh        # build, tests and invariants, replays, par check, UI data, UI smoke
 ```
 
