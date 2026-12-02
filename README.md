@@ -44,6 +44,7 @@ On the same 2,151 positions, a 30-minute pre-deposit trial does not predict late
 - **The tests catch planted bugs.** `script/mutation.sh run` plants 163 bugs in the money math: vault settlement, carry, recoup, bond and firing, plus ParHistory, BackedCurator and the hook oracle. 138 are caught. The other 25 cannot change behaviour, and each one is explained in [research/mutation.md](research/mutation.md). The 30 the suite first missed now have real tests in `test/MutationKills.t.sol`.
 - **A live firing.** A vault missed par, its whole bond paid the shortfall, and it was fired and parked full range by the keeper: [settle and fire tx](https://unichain-sepolia.blockscout.com/tx/0xd715847e7b58b78bba0ac208ec0fa2b80663560579ac9f388b60ca3f297207a7), then 28 park steps, then [`reclaimBond`](https://unichain-sepolia.blockscout.com/tx/0xa2b78f690a4845335f3f61d7a48238bbad7dcf98cce3437292e3d7666f45200a). Every transaction: [research/v7-outsider-and-firing.md](research/v7-outsider-and-firing.md).
 - **Live backed vault with two backers.** Backer 1 put in 100 mUSDC, backer 2 put in 50 mUSDC, and the vault's bond is 150 mUSDC. Transactions: [research/backed-curator.md](research/backed-curator.md).
+- **The premium is paid live, every hour.** The v9 demo vault charges 2%/yr. Each hourly settle emits `PremiumPaid` for about 0.0066 mUSDC on a 2,872 mUSDC vault (2% / 8,760 hours), and the bond grows by it: [settle 1](https://unichain-sepolia.blockscout.com/tx/0xb5449c4bfef4046a802c50b1db44b97c14ac10de9414151f4719a137f4440e9c), [settle 2](https://unichain-sepolia.blockscout.com/tx/0xef93b754955eb07841220815527cd231f93779e91fbc00f449ffb9e51e189c8e), [settle 3](https://unichain-sepolia.blockscout.com/tx/0x2c4bce5a3e5740ffc9e1a7cc8539a050129a797b0af71e5abacf7354dd9eb557). Deploy and backing transactions: [research/v9-design.md](research/v9-design.md).
 - **Leverage earns ~0 carry.** On the same two real weeks, the static vault's carry fell from 0.406% to 0.012% of capital in the range week and from 0.056% to 0.027% in the down week. A static vault earns no carry by construction. Method: [research/concentration-neutral-carry.md](research/concentration-neutral-carry.md).
 
 | Claim | Test |
@@ -65,6 +66,7 @@ On the same 2,151 positions, a 30-minute pre-deposit trial does not predict late
 ## Try it (60 seconds)
 
 - **App:** https://hurdle-app.onrender.com (developer docs at [/integrate](https://hurdle-app.onrender.com/integrate); keeper [health](https://hurdle-worker.onrender.com/healthz)).
+- **v9 vault, the current version** (exact par, 2%/yr floor premium, two backers): [v9 Floor](https://hurdle-app.onrender.com/vaults/0x7235E889Dfa28198E64fA30744eC6241b7F9e38e)
 - **Base vault** (native ETH, static ±10%): [Patient](https://hurdle-app.onrender.com/vaults/0xDAcde96d06576F46aaD0a4d120Ddf659A92bd0eF)
 - **Backed vault** (two backers, `hBACK`): [Backed](https://hurdle-app.onrender.com/vaults/0x46E6929b436c1d1f686b24A3673c6B99473dA5E0)
 - **v8 Anchor** (static ±120 ticks, earns ~0 carry): [Anchor](https://hurdle-app.onrender.com/vaults/0xEE56411B152622A2BAdFa1c95Bc41C65f575C4B8)
@@ -95,9 +97,19 @@ Deeper: [par math](research/benchmark-math.md), [concentration-neutral carry](re
 
 ## Contracts (Unichain Sepolia, chain 1301)
 
-Explorer: [Blockscout](https://unichain-sepolia.blockscout.com). Source: `src/`.
+Explorer: [Blockscout](https://unichain-sepolia.blockscout.com).
 
-| Contract | Address |
+**Read this code first: v9 is the current version.** `src/v9/HurdleVaultV9.sol` (vault: settlement, par, premium, carry, firing), `src/v9/BackedCuratorV9.sol` (backing and `hBACK`), `src/v9/HurdleVaultFactoryV9.sol`, `src/v9/ParHistoryV9.sol`, plus the shared `src/HurdleHook.sol` and `src/HurdleOracle.sol`. Its key invariants (the premium moves exactly P to the bond; backer claims never exceed assets; depositors are paid every shortfall vs par up to the bond) are in `test/invariant/PremiumInvariant.t.sol` and `test/v9/invariant/`. `src/HurdleVault.sol` and `src/BackedCurator.sol` are the earlier v7/v8 code still running the older live vaults below; they are kept only so those vaults stay verifiable.
+
+| v9 (current) | Address |
+|---|---|
+| Factory v9 | [`0x04d29fB96642F00C4c25Af68eD5d4a2AAf9f9C24`](https://unichain-sepolia.blockscout.com/address/0x04d29fB96642F00C4c25Af68eD5d4a2AAf9f9C24) |
+| BackedCuratorFactory v9 | [`0x95Df1d4fe0C2823545B189fB3A4CF012B25Cb902`](https://unichain-sepolia.blockscout.com/address/0x95Df1d4fe0C2823545B189fB3A4CF012B25Cb902) |
+| ParHistory v9 | [`0x8f58bb5138849b8976e4d1628992087BfFbAb5EC`](https://unichain-sepolia.blockscout.com/address/0x8f58bb5138849b8976e4d1628992087BfFbAb5EC) |
+| Demo vault (2%/yr premium) | [`0x7235E889Dfa28198E64fA30744eC6241b7F9e38e`](https://unichain-sepolia.blockscout.com/address/0x7235E889Dfa28198E64fA30744eC6241b7F9e38e) |
+| Demo BackedCurator (`hBACK`) | [`0xA2a78c764D803F8353EfB5DA6F2deaC657618643`](https://unichain-sepolia.blockscout.com/address/0xA2a78c764D803F8353EfB5DA6F2deaC657618643) |
+
+| Earlier versions, still live | Address |
 |---|---|
 | HurdleHook | [`0x7deB3F0A5218a7eD540EC55D8fbe1d59060E10A0`](https://unichain-sepolia.blockscout.com/address/0x7deB3F0A5218a7eD540EC55D8fbe1d59060E10A0) |
 | ParHistory | [`0x5Ca099eE3d5e80CF0371d1C504AbC23e7661bffb`](https://unichain-sepolia.blockscout.com/address/0x5Ca099eE3d5e80CF0371d1C504AbC23e7661bffb) |
@@ -115,7 +127,7 @@ Explorer: [Blockscout](https://unichain-sepolia.blockscout.com). Source: `src/`.
 ## Run the tests
 
 ```sh
-forge test      # all suites; the real-swap replay needs REPLAY_CSV
+forge test      # all suites (Dec 2, v9: 533 passed, 0 failed, 9 skipped); the real-swap replay needs REPLAY_CSV
 ./e2e.sh        # build, tests and invariants, replays, par check, UI data, UI smoke
 ```
 
