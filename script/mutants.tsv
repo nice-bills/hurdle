@@ -165,7 +165,7 @@ M166	src/HurdleHook.sol	238	afterObs.tickCumulative - before.tickCumulative	afte
 M167	src/v9/HurdleVaultV9.sol	684	rate == 0 || dep == 0	rate != 0 || dep == 0	comparison	
 M168	src/v9/HurdleVaultV9.sol	686	rate * elapsed	rate	arithmetic	
 M169	src/v9/HurdleVaultV9.sol	686	10_000 * 365 days	10_000 * 360 days	constant	
-M170	src/v9/HurdleVaultV9.sol	687	p >= d	p > d	boundary	
+M170	src/v9/HurdleVaultV9.sol	687	p >= d	p > d	boundary	boundary: p == d needs rate x elapsed == 10_000 x year, i.e. 20 years at the 5% cap; unreachable in any real vault
 M171	src/v9/HurdleVaultV9.sol	688	d - p	d + p	arithmetic	
 M172	src/v9/HurdleVaultV9.sol	688	- t; //	; //	arithmetic	
 M173	src/v9/HurdleVaultV9.sol	689	balanceOf[curator], add, t	balanceOf[curator], add, add	arithmetic	

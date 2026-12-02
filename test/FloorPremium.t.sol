@@ -271,7 +271,9 @@ contract FloorPremiumTest is BackedBaseV9 {
     function test_premiumYieldBpsIsPremiumTimesDepositorNavOverBond() public {
         _backedWith(300);
         _open(2e18);
+        _gain(); // the backed curator holds free (carry) shares: they are not depositors
         _back(B1, 1e6);
+        assertGt(vault.balanceOf(address(backed)), 0);
         uint256 t = vault.totalSupply();
         uint256 dep = t - vault.bondShares() - vault.balanceOf(address(backed));
         uint256 expected = FullMath.mulDiv(FullMath.mulDiv(vault.nav(), dep, t), 300, backed.bondValue());
