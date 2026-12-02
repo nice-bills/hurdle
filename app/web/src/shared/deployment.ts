@@ -80,5 +80,18 @@ export const deployment = {
     "backedCurator": "0xCf002c396153368760345b5E698b5671d902c373",
     "vault": "0x46E6929b436c1d1f686b24A3673c6B99473dA5E0",
     "startBlock": 69292119
+  },
+  "v9": {
+    "factory": "0x04d29fB96642F00C4c25Af68eD5d4a2AAf9f9C24",
+    "factoryStartBlock": 69344939,
+    "vaultCode0": "0x4B3b6E0805DC9711040034f90D7E8b3B8cd7B501",
+    "vaultCode1": "0xAE4Df2DC4D0fF475d72fD303017a3579A41975bC",
+    "codeHash": "0x34af23ac7cfc50d6d1562112cb3926f9e607dafa9f119400ecf3575089875f5a",
+    "backedFactory": "0x95Df1d4fe0C2823545B189fB3A4CF012B25Cb902",
+    "backedStartBlock": 69344939,
+    "parHistory": "0x8f58bb5138849b8976e4d1628992087BfFbAb5EC",
+    "demoBackedCurator": "0xA2a78c764D803F8353EfB5DA6F2deaC657618643",
+    "demoVault": "0x7235E889Dfa28198E64fA30744eC6241b7F9e38e",
+    "premiumBps": 200
   }
 } as const;
