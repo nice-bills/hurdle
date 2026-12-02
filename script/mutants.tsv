@@ -162,3 +162,34 @@ M163	src/HurdleHook.sol	300	==	!=	comparison
 M164	src/HurdleHook.sol	308	==	!=	comparison	
 M165	src/HurdleHook.sol	137	revert DonationsDisabled();	return IHooks.beforeDonate.selector;	remove guard	
 M166	src/HurdleHook.sol	238	afterObs.tickCumulative - before.tickCumulative	afterObs.tickCumulative	arithmetic	
+M167	src/v9/HurdleVaultV9.sol	684	rate == 0 || dep == 0	rate != 0 || dep == 0	comparison	
+M168	src/v9/HurdleVaultV9.sol	686	rate * elapsed	rate	arithmetic	
+M169	src/v9/HurdleVaultV9.sol	686	10_000 * 365 days	10_000 * 360 days	constant	
+M170	src/v9/HurdleVaultV9.sol	687	p >= d	p > d	boundary	
+M171	src/v9/HurdleVaultV9.sol	688	d - p	d + p	arithmetic	
+M172	src/v9/HurdleVaultV9.sol	688	- t; //	; //	arithmetic	
+M173	src/v9/HurdleVaultV9.sol	689	balanceOf[curator], add, t	balanceOf[curator], add, add	arithmetic	
+M174	src/v9/HurdleVaultV9.sol	690	balanceOf[curator] += toCurator;	balanceOf[curator] += 0;	remove	
+M175	src/v9/HurdleVaultV9.sol	691	add - toCurator	add	arithmetic	
+M176	src/v9/HurdleVaultV9.sol	692	t + add	t	arithmetic	
+M177	src/v9/HurdleVaultV9.sol	693	premiumLift += toCurator;	premiumLift += 0;	remove	
+M178	src/v9/HurdleVaultV9.sol	694	premiumEarned += p;	premiumEarned += 0;	remove	
+M179	src/v9/HurdleVaultV9.sol	597	if (!fired) _chargePremium	if (true) _chargePremium	guard	
+M180	src/v9/HurdleVaultV9.sol	741	vl * 10_000 > other * MAX_DEPTH_BPS	vl * 10_000 >= other * MAX_DEPTH_BPS	boundary	
+M181	src/v9/HurdleVaultV9.sol	741	revert PoolTooThin();	return;	remove guard	
+M182	src/v9/HurdleVaultV9.sol	286	if (!fired) _checkDepth();	<EMPTY>	remove guard	
+M183	src/v9/HurdleVaultV9.sol	232	_checkDepth();	<EMPTY>	remove guard	
+M184	src/v9/HurdleVaultV9.sol	733	2 * uint256(s)	uint256(s)	arithmetic	
+M185	src/v9/HurdleVaultV9.sol	736	thirdPartyLiquidity -= _liquidity;	thirdPartyLiquidity -= 0;	remove	
+M186	src/v9/HurdleVaultV9.sol	736	spot >= _tickLower && spot < _tickUpper	spot > _tickLower && spot < _tickUpper	boundary	
+M187	src/v9/HurdleVaultV9.sol	191	_premiumBps <= MAX_PREMIUM_BPS	_premiumBps <= MAX_PREMIUM_BPS + 1	boundary	
+M188	src/v9/HurdleVaultV9.sol	721	2 * uint256(s0)	uint256(s0)	arithmetic	
+M189	src/v9/HurdleVaultV9.sol	723	principal + _value	principal - _value	arithmetic	
+M190	src/v9/HurdleVaultV9.sol	723	l, dfg1X128, Q128	l, dfg0X128, Q128	arithmetic	
+M191	src/v9/ParHistoryV9.sol	225	2 * uint256(s1)	uint256(s1)	arithmetic	
+M192	src/v9/ParHistoryV9.sol	228	+ f1	- f1	arithmetic	
+M193	src/v9/ParHistoryV9.sol	196	b.feeGrowth0X128 - a.feeGrowth0X128	b.feeGrowth0X128	arithmetic	
+M194	src/v9/BackedCuratorV9.sol	438	+ (vault.premiumLift() - liftSeen)	<EMPTY>	remove	
+M195	src/v9/BackedCuratorV9.sol	428	liftSeen = vault.premiumLift();	<EMPTY>	remove	
+M196	src/v9/BackedCuratorV9.sol	357	vault.premiumBps()	vault.premiumBps() * 2	arithmetic	
+M197	src/v9/BackedCuratorV9.sol	356	t - vault.bondShares() - vault.balanceOf(address(this))	t - vault.bondShares()	arithmetic	

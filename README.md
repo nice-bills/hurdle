@@ -13,6 +13,7 @@ A Uniswap v4 hook and vault for curated liquidity. UHI11 Hookathon, theme "Activ
 ## What Hurdle is
 
 - **A par floor.** "Par" is what a passive full-range LP would have earned over the same time. The pool computes it in closed form from its own price and fee counters, with no external oracle: prices come from the hook's own time-weighted average, recorded before each swap. Every hourly shortfall against par is paid 100% from a bond the curator posts up front, up to the size of the bond. This is a bond-backed floor, not an unconditional guarantee.
+- **A floor premium (v9).** Each v9 vault sets a premium of 0 to 5% a year. Depositors pay it into the bond at every settlement, so backers earn a yield for carrying the risk. It is not paid back as a shortfall. At the 5% cap it does not cover an average curator's expected loss: break-even is 140 to 175% a year ([research/floor-premium.md](research/floor-premium.md)).
 - **Carry only for skill.** The curator earns 20% carry (a performance fee) only on return above both par and what the vault's own range would have earned if left untouched. Leverage from a narrow range earns nothing.
 - **A market for curator skill.** Anyone can back a curator's bond and receive a transferable `hBACK` token. Backers earn a share of the carry and take shortfalls first. Good curators attract backing, which means a bigger bond and more capacity: reputation-weighted curation where top performers gain AUM (assets under management).
 
@@ -48,7 +49,10 @@ On the same 2,151 positions, a 30-minute pre-deposit trial does not predict late
 | Claim | Test |
 |---|---|
 | A static narrow range beats par but earns no carry; depositors stay at or above par | `test_staticNarrowRangeEarnsNoCarry`, `testFuzz_staticRangeNeverEarnsCarry` |
-| A +36% leveraged vault earns no leverage carry | `test_attack_inRangeVaultIsNotDrained` |
+| A +36% leveraged vault earns no leverage carry | `test_attack_inRangeVaultIsNotDrained` (v8), `WashBound.test_inRangeVaultIsNotDrained` (v9) |
+| v9 par is exact with no fee cap, including the hour v8 clipped | `ExactPar.test_parMatchesOffchain_volatileTail_allSixClippedHours`, `testFuzz_benchmarkIsTheClosedFormWithNoCap` |
+| A cross-block wash loses money unless the attacker supplies the pool's depth; a too-thin pool rejects deposits | `WashBound.testFuzz_washNeverProfits`, `test_depositRejectedWhenVaultExceedsDepth`, `test_limit_attackerSuppliedDepthIsNotDeterred` |
+| The premium moves exactly P from depositors to the bond, is never paid back, stops once fired | `FloorPremium.t.sol`, `test/invariant/PremiumInvariant.t.sol` |
 | A curator that re-ranges ahead of a move earns carry on the excess over its hurdle | `test_skilledRebalancingEarnsCarry` |
 | A shortfall against par is paid from the bond; between par and the hurdle nobody is paid | `test_shortfallVsParStillPaidFromBond` |
 | Narrowing right after a settle earns nothing | `test_narrowingAfterSettleEarnsNoCarry` |
@@ -79,14 +83,14 @@ On the same 2,151 positions, a 30-minute pre-deposit trial does not predict late
 - **Backing.** A `BackedCurator` contract is the vault's curator. Backers put bond into the vault for `hBACK`; carry flows to holders by a reward accumulator and shortfalls shrink the bond per token. The operator picks ranges only and cannot touch bond or carry. [research/backed-curator.md](research/backed-curator.md)
 - **ParHistory.** Permissionless checkpoints of par over a ring buffer of 1,008 entries per pool; `parReturn(id, from, to)` gives par's return over any window, for lending markets, LP managers or indexes.
 
-Deeper: [par math](research/benchmark-math.md), [concentration-neutral carry](research/concentration-neutral-carry.md), [fee cap](research/fee-cap.md), [curator economics](research/curator-economics.md), [model audits](research/audit-v7.md).
+Deeper: [par math](research/benchmark-math.md), [concentration-neutral carry](research/concentration-neutral-carry.md), [exact par and the wash bound](research/exact-par.md), [floor premium](research/floor-premium.md), [fee cap (v8)](research/fee-cap.md), [curator economics](research/curator-economics.md), [model audits](research/audit-v7.md).
 
 ## Honest limits
 
 - **The floor is bond-bounded.** Depositors end at par only while the bond lasts. In the backtest, a 5% bond leaves 4.3% of positions below par, up to 3.7% of capital at worst, and an earlier deployment left depositors 0.77% below par after two large drops.
 - **Testnet only, mock tokens, model audits only.** No external human audit yet; do not rely on the floor with meaningful funds. Live flow on the testnet pools is synthetic or replayed.
 - **One pair studied.** The evidence is Uniswap v3 ETH/USDC 0.05% over three 30-day windows and five replayed weeks.
-- **Par is capped by a fee ceiling.** Par credits at most 80% APR of fees on the 0.05% tier. Wash trades spread across blocks can raise par by at most about 0.91 bp of NAV per hour. A real hour above the cap counted as curator excess in 6 of 831 hourly settlements, all in one very volatile week ([research/fee-cap.md](research/fee-cap.md)).
+- **The wash bound has holes.** v9 has no fee cap, so par is exact. A deposit is accepted only while the vault is at most half the pool's third-party in-range liquidity; then a wash trade loses money for any attacker who does not supply that liquidity himself. It is not proved against an attacker who does, against thin price regions away from spot, or against liquidity that leaves after the deposit. The bond bounds those cases ([research/exact-par.md](research/exact-par.md)).
 - **The curator side is costly.** The average curator burns more than half of a 5% bond (2.9% of capital within 7 days), so supply comes from good curators, not average LPs. A static curator netted +2% to +10% of its bond in four calm weeks and lost about 93% of it in a -14% week ([research/curator-economics.md](research/curator-economics.md)).
 
 ## Contracts (Unichain Sepolia, chain 1301)
