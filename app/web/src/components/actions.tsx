@@ -445,6 +445,24 @@ export function RebalanceForm({ vault, pool, onDone, deployLabel = "Rebalance", 
         {deployLabel}
       </button>
       <TxStatus state={tx.state} />
+      {tx.state.phase === "failed" && tx.state.error?.name === "RebalanceIncomplete" && range && (
+        <button
+          className={btn.ghost + " w-full"}
+          disabled={tx.busy}
+          onClick={async () => {
+            // same range without the idle guard: what the pool can absorb goes in, the rest stays idle (still counted in NAV)
+            const rc = await tx.run("Deploy anyway", {
+              address: (via ?? vault.address) as Address,
+              abi: via ? backedCuratorAbi : vaultAbi,
+              functionName: "rebalance",
+              args: [range.lo, range.hi],
+            } as never);
+            if (rc) onDone?.();
+          }}
+        >
+          Deploy anyway, leave the rest idle
+        </button>
+      )}
       <Disclosure label="Advanced">
         {range && <p className="num px-1 text-[12.5px] text-ink-2">Ticks {range.lo} → {range.hi} (spacing {spacing}) · {left} of {MAX_REBALANCES} rebalances left this epoch</p>}
         <GateStatus vault={vault} pool={pool} />
