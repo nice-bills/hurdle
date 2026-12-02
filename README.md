@@ -46,7 +46,6 @@ On the same 2,151 positions, a 30-minute pre-deposit trial does not predict late
 - **Live backed vault with two backers.** Backer 1 put in 100 mUSDC, backer 2 put in 50 mUSDC, and the vault's bond is 150 mUSDC. Transactions: [research/backed-curator.md](research/backed-curator.md).
 - **The premium is paid live, every hour.** The v9 demo vault charges 2%/yr. Each hourly settle emits `PremiumPaid` for about 0.0066 mUSDC on a 2,872 mUSDC vault (2% / 8,760 hours), and the bond grows by it: [settle 1](https://unichain-sepolia.blockscout.com/tx/0xb5449c4bfef4046a802c50b1db44b97c14ac10de9414151f4719a137f4440e9c), [settle 2](https://unichain-sepolia.blockscout.com/tx/0xef93b754955eb07841220815527cd231f93779e91fbc00f449ffb9e51e189c8e), [settle 3](https://unichain-sepolia.blockscout.com/tx/0x2c4bce5a3e5740ffc9e1a7cc8539a050129a797b0af71e5abacf7354dd9eb557). Deploy and backing transactions: [research/v9-design.md](research/v9-design.md).
 - **Leverage earns ~0 carry.** On the same two real weeks, the static vault's carry fell from 0.406% to 0.012% of capital in the range week and from 0.056% to 0.027% in the down week. A static vault earns no carry by construction. Method: [research/concentration-neutral-carry.md](research/concentration-neutral-carry.md).
-- **A curator who wins needs foresight, and v9 pays it.** On the same five real weeks, an oracle curator that knows the next hour's high and low earns +0.65% to +1.39% of NAV a week net (+13% to +28% of its bond), while none of five causal rules (vol-scaled re-centring, regime width, momentum lean, spike-widening, a wide range) beats its own lazy twin enough to profit in more than one week. Depositors stayed at or above par at every settlement for all of them. Table and limits: [research/winning-curator.md](research/winning-curator.md).
 
 | Claim | Test |
 |---|---|
@@ -56,7 +55,6 @@ On the same 2,151 positions, a 30-minute pre-deposit trial does not predict late
 | A cross-block wash loses money unless the attacker supplies the pool's depth; a too-thin pool rejects deposits | `WashBound.testFuzz_washNeverProfits`, `test_depositRejectedWhenVaultExceedsDepth`, `test_limit_attackerSuppliedDepthIsNotDeterred` |
 | The premium moves exactly P from depositors to the bond, is never paid back, stops once fired | `FloorPremium.t.sol`, `test/invariant/PremiumInvariant.t.sol` |
 | A curator that re-ranges ahead of a move earns carry on the excess over its hurdle | `test_skilledRebalancingEarnsCarry` |
-| A curator with foresight earns carry every real week while depositors stay at or above par; causal rules are measured beside it | `WinningCuratorV9.test_winningCurator` (`REPLAY_CSV=data/weeks/<week>.csv`, `script/winning-curator.sh` for all five) |
 | A shortfall against par is paid from the bond; between par and the hurdle nobody is paid | `test_shortfallVsParStillPaidFromBond` |
 | Narrowing right after a settle earns nothing | `test_narrowingAfterSettleEarnsNoCarry` |
 | A same-block wash cannot move par or the hurdle; donations are blocked | `test_sameBlockWashCannotMoveHurdle`, `test_hooklessPoolParIsWashable` |
