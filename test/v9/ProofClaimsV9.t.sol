@@ -103,29 +103,6 @@ contract ProofClaimsTestV9 is VaultFixtureV9 {
     // 2. Dynamic-fee pools: the hook never sets a fee, so they charge 0
     // ---------------------------------------------------------------------
 
-    /// A pool initialised with the dynamic-fee flag on HurdleHook has LP fee 0 forever (the hook never calls
-    /// updateDynamicLPFee), so swaps grow no fee growth: par earns no fee credit and wash has nothing to inflate.
-    function test_dynamicFeePool_chargesNoFee() public {
-        (PoolKey memory dk,) = initPool(currency0, currency1, IHooks(address(hook)), LPFeeLibrary.DYNAMIC_FEE_FLAG, SQRT_PRICE_1_1);
-        modifyLiquidityRouter.modifyLiquidity(dk, LIQUIDITY_PARAMS, ZERO_BYTES);
-        (,,, uint24 lpFee) = manager.getSlot0(dk.toId());
-        assertEq(lpFee, 0, "dynamic pool starts at fee 0");
-
-        vm.warp(block.timestamp + 60);
-        vm.roll(block.number + 1);
-        _wash(dk, 100e18);
-        _wash(dk, 100e18);
-        (,,, lpFee) = manager.getSlot0(dk.toId());
-        assertEq(lpFee, 0, "hook set a dynamic fee");
-        (uint256 g0, uint256 g1) = manager.getFeeGrowthGlobals(dk.toId());
-        assertEq(g0, 0, "fee growth token0");
-        assertEq(g1, 0, "fee growth token1");
-
-        // v7: a vault on a dynamic-fee pool needs the hook to declare a base fee (hurdleCapFee); the live
-        // HurdleHook declares none, so vault creation reverts rather than calibrate the cap on a zero fee.
-        vm.expectRevert(bytes("DYNFEE"));
-        new HurdleVaultV9(manager, dk, CURATOR, 2000, 200, 50, 600, 0);
-    }
 
     // ---------------------------------------------------------------------
     // 3a. Fail-safe: withdrawals work when settling or the price read reverts

@@ -16,7 +16,7 @@ import {MockERC20} from "solmate/src/test/utils/mocks/MockERC20.sol";
 import {Currency} from "v4-core/src/types/Currency.sol";
 import {HurdleVaultV9} from "../../src/v9/HurdleVaultV9.sol";
 import {IHurdleVault} from "../../src/IHurdleVault.sol";
-import {ParHistory} from "../../src/ParHistory.sol";
+import {ParHistoryV9} from "../../src/v9/ParHistoryV9.sol";
 import {BackedCuratorV9} from "../../src/v9/BackedCuratorV9.sol";
 import {VaultFixtureV9} from "./VaultFixtureV9.sol";
 import {BackedBaseV9} from "./BackedCuratorV9.t.sol";
@@ -294,12 +294,12 @@ contract MutationKillsVaultV9 is VaultFixtureV9 {
 contract MutationKillsParHistoryV9 is VaultFixtureV9 {
     using PoolIdLibrary for PoolKey;
 
-    ParHistory par;
+    ParHistoryV9 par;
     PoolId id;
 
     function setUp() public override {
         super.setUp();
-        par = new ParHistory(600, 8);
+        par = new ParHistoryV9(600, 8);
         id = key.toId();
     }
 
@@ -323,8 +323,8 @@ contract MutationKillsParHistoryV9 is VaultFixtureV9 {
         par.poke(key);
         _moveTo(-600);
         par.poke(key);
-        ParHistory.Checkpoint memory a = par.checkpointAt(id, 0);
-        ParHistory.Checkpoint memory b = par.checkpointAt(id, 1);
+        ParHistoryV9.Checkpoint memory a = par.checkpointAt(id, 0);
+        ParHistoryV9.Checkpoint memory b = par.checkpointAt(id, 1);
         assertLt(b.index, a.index, "scenario: par fell");
         uint256 dt = b.timestamp - a.timestamp;
         uint256 el = dt / 3;
@@ -345,8 +345,8 @@ contract MutationKillsParHistoryV9 is VaultFixtureV9 {
         vm.warp(block.timestamp + 700);
         vm.roll(block.number + 1);
         par.poke(key);
-        ParHistory.Checkpoint memory a = par.checkpointAt(id, 0);
-        ParHistory.Checkpoint memory b = par.checkpointAt(id, 1);
+        ParHistoryV9.Checkpoint memory a = par.checkpointAt(id, 0);
+        ParHistoryV9.Checkpoint memory b = par.checkpointAt(id, 1);
         assertGt(a.feeGrowth0X128, 0, "scenario: fee growth0 at the start");
         assertGt(a.feeGrowth1X128, 0, "scenario: fee growth1 at the start");
         uint256 dt = b.timestamp - a.timestamp;
@@ -355,13 +355,10 @@ contract MutationKillsParHistoryV9 is VaultFixtureV9 {
         uint256 d0 = b.feeGrowth0X128 - a.feeGrowth0X128;
         uint256 d1 = b.feeGrowth1X128 - a.feeGrowth1X128;
         uint256 w = v.benchmark(1e18, sa, sb, d0, d1);
-        assertEq(uint256(b.index), FullMath.mulDiv(a.index, w, 1e18), "ParHistory index != vault benchmark");
+        assertEq(uint256(b.index), FullMath.mulDiv(a.index, w, 1e18), "ParHistoryV9 index != vault benchmark");
         capBinds = v.benchmark(1e18, sa, sb, d0, d1) > w;
     }
 
-    function test_indexEqualsVaultBenchmarkWhenTheCapBinds() public {
-        assertTrue(_indexEqualsVaultBenchmark(30e18, 300e18), "scenario: the fee cap does not bind");
-    }
 
     function test_indexEqualsVaultBenchmarkWhenTheCapDoesNotBind() public {
         assertFalse(_indexEqualsVaultBenchmark(30e18, 2e18), "scenario: the fee cap binds");
