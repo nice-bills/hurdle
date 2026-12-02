@@ -1,6 +1,6 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, decodeEventLog, http, parseAbi, type Address, type Hex } from "viem";
 import { factoryAbi, hookAbi, hurdleVaultV9Abi, vaultAbi } from "@/shared/abis";
-import { ADDR, FACTORIES, V7_ONLY_FACTORY, V8_FACTORY, V9_FACTORY, factoryOf, D, LEGACY, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolStateSlot, unichainSepolia, type PoolRef } from "@/lib/chain";
+import { ADDR, FACTORIES, V7_ONLY_FACTORY, V8_FACTORY, V9_FACTORY, V10_FACTORY, factoryOf, D, LEGACY, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolStateSlot, unichainSepolia, type PoolRef } from "@/lib/chain";
 import type { VaultEvent } from "@/lib/types";
 
 const RPC = process.env.RPC_URL || D.rpc;
@@ -75,10 +75,11 @@ export async function readVaultsRpc(addrs: Address[]) {
     { address: V7_ONLY_FACTORY ?? factoryOf(address), abi: factoryAbi, functionName: "isVault", args: [address] } as const,
     { address: V8_FACTORY ?? factoryOf(address), abi: factoryAbi, functionName: "isVault", args: [address] } as const,
     { address: V9_FACTORY ?? factoryOf(address), abi: factoryAbi, functionName: "isVault", args: [address] } as const,
-    { address, abi: hurdleVaultV9Abi, functionName: "premiumBps" } as const, // fails on v7/v8 vaults: null
+    { address: V10_FACTORY ?? factoryOf(address), abi: factoryAbi, functionName: "isVault", args: [address] } as const,
+    { address, abi: hurdleVaultV9Abi, functionName: "premiumBps" } as const, // fails on v7/v8 vaults: null (same ABI on v10)
   ]);
   const res = await client.multicall({ allowFailure: true, contracts: contracts as never });
-  const per = VIEW_FIELDS.length + 5;
+  const per = VIEW_FIELDS.length + 6;
   const rows = addrs.map((address, i) => {
     const out: Partial<Record<Field | "isVault" | "isV8" | "premiumBps", unknown>> = {};
     VIEW_FIELDS.forEach((f, j) => {
@@ -90,9 +91,10 @@ export async function readVaultsRpc(addrs: Address[]) {
     const iv8 = res[i * per + VIEW_FIELDS.length + 2] as { status: string; result?: unknown };
     // v8 vaults pay carry only above their lazy twin; with no v8 factory deployed no vault is one
     const iv9 = res[i * per + VIEW_FIELDS.length + 3] as { status: string; result?: unknown };
-    const pb = res[i * per + VIEW_FIELDS.length + 4] as { status: string; result?: unknown };
+    const iv10 = res[i * per + VIEW_FIELDS.length + 4] as { status: string; result?: unknown };
+    const pb = res[i * per + VIEW_FIELDS.length + 5] as { status: string; result?: unknown };
     out.premiumBps = pb.status === "success" ? Number(pb.result) : null;
-    out.isV8 = (V8_FACTORY && iv8.status === "success" && iv8.result) || (V9_FACTORY && iv9.status === "success" && iv9.result) ? true : false;
+    out.isV8 = (V8_FACTORY && iv8.status === "success" && iv8.result) || (V9_FACTORY && iv9.status === "success" && iv9.result) || (V10_FACTORY && iv10.status === "success" && iv10.result) ? true : false;
     out.isVault = (iv.status === "success" && iv.result) || (iv7.status === "success" && iv7.result) || out.isV8 ? true : false;
     return { address, data: out };
   });

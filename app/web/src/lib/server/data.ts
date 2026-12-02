@@ -1,5 +1,5 @@
 import type { Address } from "viem";
-import { ADDR, FACTORIES, D, HIDDEN_VAULTS, KNOWN_LABELS, LEGACY, LEGACY_POOL, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolRefFor, type PoolRef } from "@/lib/chain";
+import { ADDR, DEMO_VAULT, FACTORIES, D, HIDDEN_VAULTS, KNOWN_LABELS, LEGACY, LEGACY_POOL, LEGACY_VAULTS, V4_POOL, maxUsableTick, minUsableTick, poolRefFor, type PoolRef } from "@/lib/chain";
 import { bondToUsd, tickFromUsd, usdPerEthFromSqrt, usdPerEthFromTick } from "@/lib/math";
 import { buildSeries } from "@/lib/series";
 import type { DataSource, KeeperRun, Overview, PoolState, VaultDetail, VaultEvent, VaultSummary } from "@/lib/types";
@@ -184,7 +184,8 @@ function summarize(
 }
 
 function ordered(vaults: VaultSummary[]) {
-  const order = [ADDR.patient, ADDR.chaser, ADDR.reckless, ...LEGACY_VAULTS].map((a) => a.toLowerCase());
+  // The current version's demo vault first, then the long-standing demo vaults, then the rest newest first.
+  const order = [...(DEMO_VAULT ? [DEMO_VAULT] : []), ADDR.patient, ADDR.chaser, ADDR.reckless, ...LEGACY_VAULTS].map((a) => a.toLowerCase());
   const rank = (v: VaultSummary) => { const i = order.indexOf(v.address); return i < 0 ? order.length : i; };
   return vaults.sort((a, b) => rank(a) - rank(b) || (b.createdBlock ?? 0) - (a.createdBlock ?? 0));
 }
