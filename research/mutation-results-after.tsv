@@ -180,7 +180,7 @@ M182	killed	WashBound:WashBoundTest.test_laterDepositRejectedWhenDepthThins	70
 M183	killed	WashBound:WashBoundTest.test_depositRejectedWhenVaultExceedsDepth	54
 M184	killed	WashBound:WashBoundTest.test_laterDepositRejectedWhenDepthThins	67
 M185	killed	WashBound:WashBoundTest.test_ownInRangeLiquidityIsNotCountedAsDepth	92
-M186	survived		500
+M186	killed	WashBound:WashBoundTest.test_ownLiquidityAtTheLowerTickIsNotCountedAsDepth	60
 M187	killed	FloorPremium:FloorPremiumTest.test_premiumIsBounded	61
 M188	killed	BenchmarkV9:BenchmarkTestV9.testFuzz_realAccounting_matchesFormula	45
 M189	killed	BenchmarkV9:BenchmarkTestV9.testFuzz_realAccounting_matchesFormula	45

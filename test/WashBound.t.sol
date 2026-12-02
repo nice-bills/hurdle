@@ -284,13 +284,28 @@ contract WashBoundTest is Test, Deployers {
         assertGt(vl, 0);
     }
 
-    /// Spot exactly on the vault's lower tick is in range (ticks are inclusive below): its liquidity is not depth.
+    /// Spot exactly on the vault's lower tick is in range (moving up onto an initialised tick sets tick = tickLower):
+    /// the vault's own liquidity is then not third-party depth.
     function test_ownLiquidityAtTheLowerTickIsNotCountedAsDepth() public {
         _setup(12e18, 0, 0);
-        (, int24 spot,,) = manager.getSlot0(key.toId());
-        assertEq(spot, 0, "scenario: price 1:1 is tick 0");
         vm.prank(CURATOR);
         vault.rebalance(0, 120);
+        // down below the range, then up to exactly the sqrt price of tick 0
+        swapRouter.swap(
+            key,
+            IPoolManager.SwapParams(true, -int256(1e30), TickMath.getSqrtPriceAtTick(-100)),
+            PoolSwapTest.TestSettings(false, false),
+            ZERO_BYTES
+        );
+        swapRouter.swap(
+            key,
+            IPoolManager.SwapParams(false, -int256(1e30), TickMath.getSqrtPriceAtTick(0)),
+            PoolSwapTest.TestSettings(false, false),
+            ZERO_BYTES
+        );
+        (, int24 spot,,) = manager.getSlot0(key.toId());
+        (int24 lo_,,) = vault.position();
+        assertEq(spot, lo_, "scenario: spot is exactly on the lower tick");
         (,, uint128 own) = vault.position();
         assertGt(own, 0);
         (, uint256 other) = vault.washBound();

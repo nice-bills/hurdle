@@ -43,12 +43,12 @@ Redundancy and dead code the survivors exposed (no behaviour change, so not touc
 Killed-by names the first failing test (`Suite:Contract.test`). "SURVIVED: equivalent/benign" rows carry the reasoning; nothing else survives.
 
 <!-- TABLE-START -->
-Valid mutants: 163 (0 did not compile and are not counted).
+Valid mutants: 194 (0 did not compile and are not counted).
 
 | | killed | survived | of which documented equivalent/benign | kill rate (all valid) | kill rate (excluding equivalents) |
 |---|---|---|---|---|---|
-| Before new tests | 108 | 55 | 25 | 66.3% | 78.3% |
-| After new tests | 138 | 25 | 25 | 84.7% | 100.0% |
+| Before new tests | 108 | 55 | 25 | 55.7% | 63.9% |
+| After new tests | 168 | 26 | 26 | 86.6% | 100.0% |
 
 | id | file:line | mutation | before | after |
 |---|---|---|---|---|
@@ -215,4 +215,39 @@ Valid mutants: 163 (0 did not compile and are not counted).
 | M112 | ParHistory.sol:256 | `2 * uint256(s1)` -> `uint256(s1)` (arithmetic) | ParHistory:ParHistoryTest.test_gapInterpolationAndEdges | MutationKills:MutationKillsParHistory.test_indexEqualsVaultBenchmarkWhenTheCapBinds |
 | M114 | ParHistory.sol:260 | `365 days` -> `364 days` (constant) | SURVIVED | MutationKills:MutationKillsParHistory.test_indexEqualsVaultBenchmarkWhenTheCapBinds |
 | M113 | ParHistory.sol:261 | `fees < maxFees` -> `fees > maxFees` (comparison) | ParHistory:ParHistoryTest.test_matchesVaultBenchmarkWithFees | ParHistory:ParHistoryTest.test_matchesVaultBenchmarkWithFees |
+| M197 | BackedCuratorV9.sol:356 | `t - vault.bondShares() - vault.balanceOf(address(this))` -> `t - vault.bondShares()` (arithmetic) | ? | FloorPremium:FloorPremiumTest.test_premiumYieldBpsIsPremiumTimesDepositorNavOverBond |
+| M196 | BackedCuratorV9.sol:357 | `vault.premiumBps()` -> `vault.premiumBps() * 2` (arithmetic) | ? | FloorPremium:FloorPremiumTest.test_premiumYieldBpsIsPremiumTimesDepositorNavOverBond |
+| M195 | BackedCuratorV9.sol:428 | `liftSeen = vault.premiumLift();` -> `(removed)` (remove) | ? | FloorPremium:FloorPremiumTest.test_backedLiftSeenTracksThePremiumLift |
+| M194 | BackedCuratorV9.sol:438 | `+ (vault.premiumLift() - liftSeen)` -> `(removed)` (remove) | ? | FloorPremium:FloorPremiumTest.test_backedLiftIsNotCarry |
+| M187 | HurdleVaultV9.sol:191 | `_premiumBps <= MAX_PREMIUM_BPS` -> `_premiumBps <= MAX_PREMIUM_BPS + 1` (boundary) | ? | FloorPremium:FloorPremiumTest.test_premiumIsBounded |
+| M183 | HurdleVaultV9.sol:232 | `_checkDepth();` -> `(removed)` (remove guard) | ? | WashBound:WashBoundTest.test_depositRejectedWhenVaultExceedsDepth |
+| M182 | HurdleVaultV9.sol:286 | `if (!fired) _checkDepth();` -> `(removed)` (remove guard) | ? | WashBound:WashBoundTest.test_laterDepositRejectedWhenDepthThins |
+| M179 | HurdleVaultV9.sol:597 | `if (!fired) _chargePremium` -> `if (true) _chargePremium` (guard) | ? | FloorPremium:FloorPremiumTest.test_noPremiumOnceFired |
+| M167 | HurdleVaultV9.sol:684 | `rate == 0 \|\| dep == 0` -> `rate != 0 \|\| dep == 0` (comparison) | ? | FloorPremium:FloorPremiumTest.test_backedBondPerTokenRisesWithThePremium |
+| M168 | HurdleVaultV9.sol:686 | `rate * elapsed` -> `rate` (arithmetic) | ? | FloorPremium:FloorPremiumTest.test_backedBondPerTokenRisesWithThePremium |
+| M169 | HurdleVaultV9.sol:686 | `10_000 * 365 days` -> `10_000 * 360 days` (constant) | ? | FloorPremium:FloorPremiumTest.test_depositRebaselineAccruesOnlyItsInterval |
+| M170 | HurdleVaultV9.sol:687 | `p >= d` -> `p > d` (boundary) | ? | SURVIVED: equivalent/benign: boundary: p == d needs rate x elapsed == 10_000 x year, i.e. 20 years at the 5% cap; unreachable in any real vault |
+| M171 | HurdleVaultV9.sol:688 | `d - p` -> `d + p` (arithmetic) | ? | FloorPremium:FloorPremiumTest.test_backedBondPerTokenRisesWithThePremium |
+| M172 | HurdleVaultV9.sol:688 | `- t; //` -> `; //` (arithmetic) | ? | FloorPremium:FloorPremiumTest.test_backedBondPerTokenRisesWithThePremium |
+| M173 | HurdleVaultV9.sol:689 | `balanceOf[curator], add, t` -> `balanceOf[curator], add, add` (arithmetic) | ? | FloorPremium:FloorPremiumTest.test_backedLiftIsNotCarry |
+| M174 | HurdleVaultV9.sol:690 | `balanceOf[curator] += toCurator;` -> `balanceOf[curator] += 0;` (remove) | ? | FloorPremium:FloorPremiumTest.test_backedLiftIsNotCarry |
+| M175 | HurdleVaultV9.sol:691 | `add - toCurator` -> `add` (arithmetic) | ? | setup/other failure |
+| M176 | HurdleVaultV9.sol:692 | `t + add` -> `t` (arithmetic) | ? | FloorPremium:FloorPremiumTest.test_curatorFreeSharesPayNothing |
+| M177 | HurdleVaultV9.sol:693 | `premiumLift += toCurator;` -> `premiumLift += 0;` (remove) | ? | FloorPremium:FloorPremiumTest.test_backedLiftIsNotCarry |
+| M178 | HurdleVaultV9.sol:694 | `premiumEarned += p;` -> `premiumEarned += 0;` (remove) | ? | FloorPremium:FloorPremiumTest.test_depositRebaselineAccruesOnlyItsInterval |
+| M188 | HurdleVaultV9.sol:721 | `2 * uint256(s0)` -> `uint256(s0)` (arithmetic) | ? | BenchmarkV9:BenchmarkTestV9.testFuzz_realAccounting_matchesFormula |
+| M189 | HurdleVaultV9.sol:723 | `principal + _value` -> `principal - _value` (arithmetic) | ? | BenchmarkV9:BenchmarkTestV9.testFuzz_realAccounting_matchesFormula |
+| M190 | HurdleVaultV9.sol:723 | `l, dfg1X128, Q128` -> `l, dfg0X128, Q128` (arithmetic) | ? | BenchmarkV9:BenchmarkTestV9.testFuzz_realAccounting_matchesFormula |
+| M184 | HurdleVaultV9.sol:733 | `2 * uint256(s)` -> `uint256(s)` (arithmetic) | ? | WashBound:WashBoundTest.test_laterDepositRejectedWhenDepthThins |
+| M185 | HurdleVaultV9.sol:736 | `thirdPartyLiquidity -= _liquidity;` -> `thirdPartyLiquidity -= 0;` (remove) | ? | WashBound:WashBoundTest.test_ownInRangeLiquidityIsNotCountedAsDepth |
+| M186 | HurdleVaultV9.sol:736 | `spot >= _tickLower && spot < _tickUpper` -> `spot > _tickLower && spot < _tickUpper` (boundary) | ? | WashBound:WashBoundTest.test_ownLiquidityAtTheLowerTickIsNotCountedAsDepth |
+| M180 | HurdleVaultV9.sol:741 | `vl * 10_000 > other * MAX_DEPTH_BPS` -> `vl * 10_000 >= other * MAX_DEPTH_BPS` (boundary) | ? | WashBound:WashBoundTest.test_washLosesMoney_concrete |
+| M181 | HurdleVaultV9.sol:741 | `revert PoolTooThin();` -> `return;` (remove guard) | ? | WashBound:WashBoundTest.test_laterDepositRejectedWhenDepthThins |
+| M193 | ParHistoryV9.sol:196 | `b.feeGrowth0X128 - a.feeGrowth0X128` -> `b.feeGrowth0X128` (arithmetic) | ? | MutationKillsV9:MutationKillsParHistoryV9.test_indexEqualsVaultBenchmarkWhenTheCapDoesNotBind |
+| M191 | ParHistoryV9.sol:225 | `2 * uint256(s1)` -> `uint256(s1)` (arithmetic) | ? | MutationKillsV9:MutationKillsParHistoryV9.test_indexEqualsVaultBenchmarkWhenTheCapDoesNotBind |
+| M192 | ParHistoryV9.sol:228 | `+ f1` -> `- f1` (arithmetic) | ? | MutationKillsV9:MutationKillsParHistoryV9.test_indexEqualsVaultBenchmarkWhenTheCapDoesNotBind |
 <!-- TABLE-END -->
+
+## v9 mutants (M167 to M197)
+
+31 mutants on the v9 code: the floor premium (`_chargePremium`), the depth check, the exact benchmark, `ParHistoryV9` and the `BackedCuratorV9` lift accounting. 30 are killed. One is documented: M170 (`p >= d` to `p > d`) needs a premium equal to the whole depositor value, i.e. 20 years at the 5% cap. Four first survived and are now killed by new tests: M186 (spot exactly on the lower tick, `WashBound.test_ownLiquidityAtTheLowerTickIsNotCountedAsDepth`), M195 (`liftSeen` update, `FloorPremium.test_backedLiftSeenTracksThePremiumLift`), M196 and M197 (`premiumYieldBps`, `FloorPremium.test_premiumYieldBpsIsPremiumTimesDepositorNavOverBond`).
