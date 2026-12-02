@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { wagmiConfig } from "@/components/providers";
+import { txStore } from "@/lib/tx-store";
 
 /**
  * Remote debug logger. Does nothing unless debug mode is on: open any page with ?debug=1 (remembered in sessionStorage and
@@ -76,7 +77,6 @@ function flush(unload = false) {
 }
 
 const patched = new WeakSet<object>();
-const TX_METHODS = new Set(["eth_sendTransaction", "eth_sendRawTransaction", "wallet_switchEthereumChain", "wallet_addEthereumChain", "eth_requestAccounts", "eth_chainId", "personal_sign", "eth_signTypedData_v4"]);
 const EVENTS = ["chainChanged", "accountsChanged", "connect", "disconnect"];
 
 /** Wrap request() and listen for the four EIP-1193 events on one provider. Never alters arguments or results. */
@@ -89,25 +89,9 @@ function hookProvider(p: unknown, label: string) {
     for (const ev of EVENTS) {
       prov.on?.call(prov, ev, (x: unknown) => emit("eip1193", { provider: label, event: ev, value: Array.isArray(x) ? x.map((a) => shortAddr(String(a))) : fmt(x) }));
     }
-    const orig = prov.request;
-    if (typeof orig === "function") {
-      prov.request = function (this: unknown, args: { method: string; params?: unknown }) {
-        const m = args?.method;
-        const tracked = TX_METHODS.has(m);
-        if (tracked) {
-          const p0 = (Array.isArray(args.params) ? args.params[0] : null) as { to?: string; value?: string; from?: string } | null;
-          emit("tx", { phase: "submitted", method: m, provider: label, to: shortAddr(p0?.to), value: p0?.value, params: m.startsWith("wallet_") ? fmt(args.params) : undefined });
-        }
-        const r = orig.call(this, args);
-        if (tracked) {
-          Promise.resolve(r).then(
-            (res) => emit("tx", { phase: "result", method: m, ok: true, hash: typeof res === "string" && res.length === 66 ? shortHex(res) : undefined, result: typeof res === "string" && res.length < 66 ? res : undefined }),
-            (e: { code?: number; message?: string }) => emit("tx", { phase: "result", method: m, ok: false, code: e?.code, error: fmt(e?.message ?? e) }),
-          );
-        }
-        return r;
-      } as typeof orig;
-    }
+    // request() is deliberately NOT wrapped: some injected providers (MetaMask in Firefox) are Proxies that forward
+    // writes to an inner object whose request() calls back through the outer one, so a wrapper recursed forever
+    // ("too much recursion") and every wallet call failed. Tx progress is logged from the app's tx store instead.
   } catch (e) { emit("logger", { msg: `hook failed: ${fmt(e)}` }); }
 }
 
@@ -148,6 +132,20 @@ function start(): void {
   };
   onState();
   wagmiConfig.subscribe((st) => st, onState);
+
+  // tx progress from the app's own tx store (Check -> Sign -> Onchain -> Done), never by touching the wallet provider
+  const lastPhase = new Map<string, string>();
+  txStore.subscribe(() => {
+    const live = txStore.list();
+    for (const k of [...lastPhase.keys()]) if (!live.some((e) => e.key === k)) lastPhase.delete(k);
+    for (const e of live) {
+      const s = e.state;
+      const sig = `${s.phase}|${s.hash ?? ""}|${s.error?.title ?? ""}`;
+      if (lastPhase.get(e.key) === sig) continue;
+      lastPhase.set(e.key, sig);
+      emit("tx", { phase: s.phase, label: s.label, path: e.path, hash: s.hash ? shortHex(s.hash) : undefined, error: s.error ? fmt(`${s.error.title}: ${s.error.detail ?? ""}`) : undefined });
+    }
+  });
 
   // ---- user actions: clicks, scroll, inputs, forms, keys, viewport, network, modals, navigation ----
   const cssPath = (el: Element) => {

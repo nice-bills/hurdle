@@ -23,6 +23,7 @@ function emit() {
 
 export const txStore = {
   get: (key: string) => map.get(key),
+  list: (): readonly TxEntry[] => snap,
   put(e: TxEntry) {
     map = new Map(map).set(e.key, e);
     emit();
