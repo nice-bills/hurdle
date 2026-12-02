@@ -21,5 +21,29 @@ Two changes on top of v8. v7 and v8 contracts are untouched; v9 is new code in `
 
 ## Size
 
-The default profile now sets `code_size_limit = 30000` for tests; deployment uses `FOUNDRY_PROFILE=deploy` (via_ir, optimizer_runs = 1). See the sizes recorded below.
+The default profile sets `code_size_limit = 30000` for tests; deployment uses `FOUNDRY_PROFILE=deploy` (via_ir, optimizer_runs = 1). Deploy-profile sizes: `HurdleVaultV9` runtime 23,326 B (limit 24,576, headroom 1,250 B), initcode 24,801 B; `HurdleVaultFactoryV9` 1,446 B; `BackedCuratorFactoryV9` 14,024 B; `BackedCuratorV9` 10,981 B; `ParHistoryV9` 6,228 B. v8 vault was 24,442 B (about 134 B headroom).
 
+
+## Deployed (Unichain Sepolia, chain 1301)
+
+Same hook, mocks and mWETH/mUSDC pool as v8. Explorer: [Blockscout](https://unichain-sepolia.blockscout.com).
+
+| Contract | Address |
+|---|---|
+| HurdleVaultFactoryV9 | `0x04d29fB96642F00C4c25Af68eD5d4a2AAf9f9C24` |
+| BackedCuratorFactoryV9 | `0x95Df1d4fe0C2823545B189fB3A4CF012B25Cb902` |
+| ParHistoryV9 | `0x8f58bb5138849b8976e4d1628992087BfFbAb5EC` |
+| Demo backed curator (2%/yr premium) | `0xA2a78c764D803F8353EfB5DA6F2deaC657618643` |
+| Demo vault | `0x7235E889Dfa28198E64fA30744eC6241b7F9e38e` |
+| Vault code | `0x4B3b6E0805DC9711040034f90D7E8b3B8cd7B501`, `0xAE4Df2DC4D0fF475d72fD303017a3579A41975bC` |
+
+Transactions:
+
+- [HurdleVaultFactoryV9](https://unichain-sepolia.blockscout.com/tx/0x396e355ec3af92413e6405da13d7d94f567f4003276e35fbf5d52e80dd202586)
+- [BackedCuratorFactoryV9](https://unichain-sepolia.blockscout.com/tx/0x582594c0c2d0a5ac7383ccc1e6067aae8dc182d888366072a8205fcadff7ebad)
+- [ParHistoryV9](https://unichain-sepolia.blockscout.com/tx/0x7a972a3ecb2e8af9e0cbbc9330e2dd911b0615ff00f483a3331c5385cef7d9cc)
+- [create demo backed vault (premium 200 bps)](https://unichain-sepolia.blockscout.com/tx/0x223a896f5a354bf627c74794ae9b87704241cb654afba2201bdfac9035a74f02)
+- [backer 1 backs 100 mUSDC](https://unichain-sepolia.blockscout.com/tx/0x8240f19d011e7cc8e14377f9b9331f7c18f14f5c4f2e1f2af2755faabf2b717e)
+- [first deposit 0.5 mWETH](https://unichain-sepolia.blockscout.com/tx/0x48ac52a1848e7b693ce584b1a6b13c39a90b503ac55d35bf3a2e689a20e520f1)
+- [rebalance +-950 ticks](https://unichain-sepolia.blockscout.com/tx/0x0c6040e0465d1c4571e5ff4da2dc2b08e35d181c69078aef41510e0fad70b241)
+- [backer 2 backs 50 mUSDC](https://unichain-sepolia.blockscout.com/tx/0xd18785cf391016ea693d344bd222a07be585251174b7573ff7f5dfadb708bf59)

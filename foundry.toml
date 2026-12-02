@@ -23,7 +23,7 @@ src = "src"
 out = "out-deploy"
 libs = ["lib"]
 ffi = true
-fs_permissions = [{ access = "read-write", path = ".forge-snapshots/" }, { access = "read", path = "data/" }, { access = "read-write", path = "demo/out/" }]
+fs_permissions = [{ access = "read-write", path = ".forge-snapshots/" }, { access = "read", path = "data/" }, { access = "read-write", path = "demo/out/" }, { access = "read-write", path = "script/out/" }]
 gas_limit = 9223372036854775807
 memory_limit = 8589934592
 solc_version = "0.8.26"
