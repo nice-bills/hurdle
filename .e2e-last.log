@@ -1,0 +1,10 @@
+
+=== a. build + contract size ===
+Compiler run successful!
+| HurdleVault                     | 24,442           | 26,452            | 134                | 22,700              |
+Error: some contracts exceed the runtime size limit (EIP-170: 24576 bytes)
+HurdleVault runtime size: 24442 bytes (limit 24576)
+HurdleVaultFactory runtime 1578 bytes (limit 24576), initcode 2506 bytes (limit 49152)
+HurdleVaultCode runtime 85 bytes (limit 24576), initcode 135 bytes (limit 49152)
+
+=== b. forge test (all suites) ===
