@@ -84,6 +84,7 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
     uint256 private constant LOCK_SLOT = 0x9765082f402c5bfede465dd752e9564092f9adbd2899505d381566947c07aa6b; // keccak256("hurdle.vault.lock")
     uint256 private constant PENDING_SLOT = 0xba3d4ef2678cacaa768a2f0cd495bdeadefd16125df00ba350699f8a6ce49c18; // keccak256("hurdle.vault.pending")
     bytes32 private constant SALT = bytes32(0);
+    bytes32 private constant SALT_PIN = bytes32(uint256(1));
 
     IPoolManager public immutable manager;
     IHurdleOracleV10 public immutable oracle;
@@ -139,12 +140,17 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
     /// (equal ticks: none yet). See `lazyTwin`.
     int24 private _twinLo;
     int24 private _twinHi;
+    /// A 1-unit "pin" position (SALT_PIN) on the twin range, kept while the vault's own position is elsewhere so the
+    /// twin's ticks stay initialized: v4 clears a tick's fee growth when its last liquidity leaves, and the twin's
+    /// inside growth is read from those ticks (equal ticks: no pin).
+    int24 private _pinLo;
+    int24 private _pinHi;
     /// Total floor premium ever moved from depositors to the bond (token1 value at TWAP).
     uint256 public premiumEarned;
     /// Free shares minted to the curator by premium settlements to keep its value unchanged (a rebase, not carry).
     uint256 public premiumLift;
-    /// The twin range's fee growth inside [_twinLo, _twinHi] (per unit liquidity, X128) minus what the twin has already
-    /// earned this baseline: twin growth = inside growth now - base. One pair covers a mid-epoch narrowing too (`_setTwin`).
+    /// The pool's fee growth inside [_twinLo, _twinHi] (per unit liquidity, X128) at the baseline, less what the twin had
+    /// already earned then (nonzero only after a mid-epoch narrowing): twin growth = inside growth now - base.
     uint256 private _twinBase0X128;
     uint256 private _twinBase1X128;
 
@@ -330,6 +336,8 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
             _liquidity -= liq;
             amount0 += uint256(d0);
             amount1 += uint256(d1);
+            // The last liquidity leaving clears the twin's ticks (a vault with no liquidity has no twin).
+            if (_liquidity == 0) _twinHi = _twinLo;
         }
 
         start.nav = FullMath.mulDiv(start.nav, supply - burn, supply);
@@ -702,30 +710,38 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
 
     function _resetStart(uint160 s1, uint256 fg0, uint256 fg1, uint256 navValue) private {
         start = Start(uint64(block.timestamp), s1, fg0, fg1, navValue);
-        _setTwin(_tickLower, _tickUpper, false);
+        // An empty vault has no range to hold: its twin range's ticks may not exist, so it has no twin (hurdle = par).
+        if (_liquidity > 0) {
+            (_twinLo, _twinHi) = (_tickLower, _tickUpper);
+            _snapTwin(0, 0);
+        } else {
+            _twinHi = _twinLo;
+        }
     }
 
-    /// Points the lazy twin at [lo, hi] and snapshots its fee growth inside (a fresh baseline: `keep` = false, the twin
-    /// has earned nothing yet). Narrowing mid-epoch (`keep` = true): the twin keeps what the old range earned so far
-    /// (its inside growth over the baseline to now, accumulated into the new base) and the new range earns from this
-    /// point. The pool keeps no history of a range's inside growth, so the narrower range's earlier fees cannot be
-    /// recovered; the wider old range earned at least as much as the narrower one inside it would have, so this
+    /// Snapshots the pool's fee growth inside the twin range [_twinLo, _twinHi] as the baseline. A fresh baseline passes
+    /// (0, 0): the twin has earned nothing yet. Narrowing mid-epoch passes what the old range earned so far
+    /// (`_twinEarned`), which is folded into the new base: the twin keeps those fees and the narrower range earns from
+    /// this point. The pool keeps no history of a range's inside growth, so the narrower range's own earlier fees cannot
+    /// be recovered; the wider old range earned at least as much as the narrower one inside it would have, so this
     /// over-credits the twin and narrowing mid-epoch is never rewarded.
-    function _setTwin(int24 lo, int24 hi, bool keep) private {
-        uint256 e0;
-        uint256 e1;
-        if (keep && _twinHi != _twinLo) {
-            (uint256 i0, uint256 i1) = manager.getFeeGrowthInside(poolId, _twinLo, _twinHi);
-            unchecked {
-                (e0, e1) = (i0 - _twinBase0X128, i1 - _twinBase1X128);
-            }
+    function _snapTwin(uint256 e0, uint256 e1) private {
+        (uint256 n0, uint256 n1) = _inside();
+        unchecked {
+            (_twinBase0X128, _twinBase1X128) = (n0 - e0, n1 - e1);
         }
-        (_twinLo, _twinHi) = (lo, hi);
-        if (hi != lo) {
-            (uint256 n0, uint256 n1) = manager.getFeeGrowthInside(poolId, lo, hi);
-            unchecked {
-                (_twinBase0X128, _twinBase1X128) = (n0 - e0, n1 - e1);
-            }
+    }
+
+    /// The pool's fee growth inside the twin range right now.
+    function _inside() private view returns (uint256, uint256) {
+        return manager.getFeeGrowthInside(poolId, _twinLo, _twinHi);
+    }
+
+    /// What the twin has earned since the baseline, in inside fee growth per unit liquidity (X128).
+    function _twinEarned() private view returns (uint256 e0, uint256 e1) {
+        (e0, e1) = _inside();
+        unchecked {
+            (e0, e1) = (e0 - _twinBase0X128, e1 - _twinBase1X128);
         }
     }
 
@@ -821,10 +837,7 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
         uint160 sb = TickMath.getSqrtPriceAtTick(_twinHi);
         uint256 v0 = _refValue(s0, sa, sb);
         if (v0 == 0) return 0; // nothing to value
-        (uint256 g0, uint256 g1) = manager.getFeeGrowthInside(poolId, _twinLo, _twinHi);
-        unchecked {
-            (g0, g1) = (g0 - _twinBase0X128, g1 - _twinBase1X128);
-        }
+        (uint256 g0, uint256 g1) = _twinEarned();
         if (g0 > dfg0X128) g0 = dfg0X128;
         if (g1 > dfg1X128) g1 = dfg1X128;
         uint256 fees = _value(FullMath.mulDiv(REF_LIQ, g0, Q128), FullMath.mulDiv(REF_LIQ, g1, Q128), s1);
@@ -1055,12 +1068,19 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
     /// each currency is settled or taken, so a rebalance moves at most one transfer per token.
     function _redeploy(int24 tickLower, int24 tickUpper) private {
         int24 twap = _checkedRebalanceTick(!fired);
-        uint128 liq = abi.decode(
-            manager.unlock(abi.encode(uint8(2), abi.encode(tickLower, tickUpper, twap))), (uint128)
-        );
-        (_tickLower, _tickUpper, _liquidity) = (tickLower, tickUpper, liq);
         // Narrowing mid-epoch is leverage, not skill: the lazy twin follows it back to the epoch start (see `_setTwin`).
-        if (_twinHi == _twinLo || tickUpper - tickLower < _twinHi - _twinLo) _setTwin(tickLower, tickUpper, true);
+        bool narrow = _twinHi == _twinLo || tickUpper - tickLower < _twinHi - _twinLo;
+        uint256 e0;
+        uint256 e1;
+        if (narrow && _twinHi != _twinLo) (e0, e1) = _twinEarned(); // read before the old ticks can clear
+        if (narrow) (_twinLo, _twinHi) = (tickLower, tickUpper); // the unlock pins whatever twin it finds
+        uint128 liq =
+            abi.decode(manager.unlock(abi.encode(uint8(2), abi.encode(tickLower, tickUpper, twap))), (uint128));
+        (_tickLower, _tickUpper, _liquidity) = (tickLower, tickUpper, liq);
+        if (narrow) {
+            if (liq > 0) _snapTwin(e0, e1);
+            else _twinHi = _twinLo;
+        }
         emit Rebalanced(tickLower, tickUpper, liq);
     }
 
@@ -1070,14 +1090,19 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
         int256 n0;
         int256 n1;
         BalanceDelta bd;
-        if (_liquidity > 0) {
-            (bd,) = manager.modifyLiquidity(
-                poolKey,
-                IPoolManager.ModifyLiquidityParams(_tickLower, _tickUpper, -int256(uint256(_liquidity)), SALT),
-                ""
-            );
-            (n0, n1) = (bd.amount0(), bd.amount1());
+        {
+            // Keep the twin's ticks alive while the vault's own range is not the twin: pin exactly the twin (as it will
+            // be after this rebalance) unless the new range is the twin, and drop any stale pin. The pin goes up before
+            // the old position comes down, so a tick the position was the last holder of never clears.
+            (int24 tl, int24 th) = (_twinLo, _twinHi);
+            if (tl == tickLower && th == tickUpper) (tl, th) = (0, 0);
+            if (_pinLo != tl || _pinHi != th) {
+                if (_pinHi != _pinLo) (n0, n1) = _lm(_pinLo, _pinHi, -1, SALT_PIN, n0, n1);
+                if (th != tl) (n0, n1) = _lm(tl, th, 1, SALT_PIN, n0, n1);
+                (_pinLo, _pinHi) = (tl, th);
+            }
         }
+        if (_liquidity > 0) (n0, n1) = _lm(_tickLower, _tickUpper, -int256(uint256(_liquidity)), SALT, n0, n1);
         uint160 sa = TickMath.getSqrtPriceAtTick(tickLower);
         uint160 sb = TickMath.getSqrtPriceAtTick(tickUpper);
         {
@@ -1095,15 +1120,16 @@ contract HurdleVaultV10 is IHurdleVault, IUnlockCallback {
         liq = LiquidityAmounts.getLiquidityForAmounts(
             spot, sa, sb, uint256(int256(_idle0()) + n0), uint256(int256(_idle1()) + n1)
         );
-        if (liq > 0) {
-            (bd,) = manager.modifyLiquidity(
-                poolKey, IPoolManager.ModifyLiquidityParams(tickLower, tickUpper, int256(uint256(liq)), SALT), ""
-            );
-            n0 += bd.amount0();
-            n1 += bd.amount1();
-        }
+        if (liq > 0) (n0, n1) = _lm(tickLower, tickUpper, int256(uint256(liq)), SALT, n0, n1);
         _resolve(poolKey.currency0, SafeCast.toInt128(n0), address(this));
         _resolve(poolKey.currency1, SafeCast.toInt128(n1), address(this));
+    }
+
+    /// One modifyLiquidity; returns the running deltas (n0, n1) plus its own.
+    function _lm(int24 lo, int24 hi, int256 d, bytes32 salt, int256 n0, int256 n1) private returns (int256, int256) {
+        (BalanceDelta bd,) =
+            manager.modifyLiquidity(poolKey, IPoolManager.ModifyLiquidityParams(lo, hi, d, salt), "");
+        return (n0 + bd.amount0(), n1 + bd.amount1());
     }
 
     /// The swap that takes balances (a0, a1) to the token ratio the range needs at spot; amountIn == 0: no swap

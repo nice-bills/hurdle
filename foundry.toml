@@ -30,4 +30,6 @@ solc_version = "0.8.26"
 optimizer = true
 optimizer_runs = 1
 via_ir = true
+bytecode_hash = "none"
+cbor_metadata = false
 evm_version = "cancun"
