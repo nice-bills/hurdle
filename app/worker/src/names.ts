@@ -23,17 +23,26 @@ export function cleanName(raw: unknown): string | null {
 
 const ALLOWED_ORIGINS = (process.env.DRIP_ALLOWED_ORIGINS ?? "https://hurdle-app.onrender.com").split(",").map((s) => s.trim()).filter(Boolean);
 const curatorAbi = parseAbi(["function curator() view returns (address)"]);
+const backedAbi = parseAbi(["function operator() view returns (address)", "function vault() view returns (address)"]);
 
 function send(res: ServerResponse, code: number, body: unknown) {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
 }
 
-type Deps = { readCurator: (vault: Address) => Promise<Address>; verify: (a: { address: Address; message: string; signature: Hex }) => Promise<boolean> };
+type Deps = { readCurator: (vault: Address) => Promise<Address>; readOperator: (curator: Address, vault: Address) => Promise<Address | null>; verify: (a: { address: Address; message: string; signature: Hex }) => Promise<boolean> };
 
 export function makeNames(db: Db, deps?: Partial<Deps>) {
   const pub = makePublicClient();
   const readCurator = deps?.readCurator ?? ((vault: Address) => pub.readContract({ address: vault, abi: curatorAbi, functionName: "curator" }));
+  /** operator() of a BackedCurator that is this vault's curator, else null. */
+  const readOperator = deps?.readOperator ?? (async (curator: Address, vault: Address): Promise<Address | null> => {
+    const [op, v] = await Promise.all([
+      pub.readContract({ address: curator, abi: backedAbi, functionName: "operator" }),
+      pub.readContract({ address: curator, abi: backedAbi, functionName: "vault" }),
+    ]);
+    return getAddress(v) === getAddress(vault) ? op : null;
+  });
   const verify = deps?.verify ?? ((a: { address: Address; message: string; signature: Hex }) => pub.verifyMessage(a));
   const hits = new Map<string, number[]>(); // ip -> request times (10 per minute)
 
@@ -88,7 +97,12 @@ export function makeNames(db: Db, deps?: Partial<Deps>) {
       } catch {
         return send(res, 404, { ok: false, error: "not a vault (curator() failed)" });
       }
-      const ok = await verify({ address: curator, message: nameMessage(vault, name), signature: signature as Hex }).catch(() => false);
+      let ok = await verify({ address: curator, message: nameMessage(vault, name), signature: signature as Hex }).catch(() => false);
+      // Backed vaults: the curator is a BackedCurator contract; its operator (who picks the ranges) may name the vault.
+      if (!ok) {
+        const op = await readOperator(curator, vault).catch(() => null);
+        if (op) ok = await verify({ address: op, message: nameMessage(vault, name), signature: signature as Hex }).catch(() => false);
+      }
       if (!ok) return send(res, 401, { ok: false, error: "signature is not from this vault's curator" });
 
       const v = vault.toLowerCase();

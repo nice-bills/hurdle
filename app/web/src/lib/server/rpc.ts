@@ -59,6 +59,8 @@ function incSlot(slot: Hex, n: bigint): Hex {
   return ("0x" + (BigInt(slot) + n).toString(16).padStart(64, "0")) as Hex;
 }
 
+const NAME_ABI = [{ type: "function", name: "name", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] }] as const;
+
 const VIEW_FIELDS = [
   "nav", "bond", "bondValue", "bondShares", "deficit", "fired", "firedAt", "curator", "epochStart", "epochSeconds",
   "carryBps", "minBondBps", "maxTickDeviation", "rebalancesThisEpoch", "totalSupply", "position", "start", "poolId",
@@ -102,6 +104,16 @@ export async function readVaultsRpc(addrs: Address[]) {
   rows.forEach((r, i) => {
     const x = cb[i] as { status: string; result?: unknown };
     (r.data as Record<string, unknown>).curatorShares = x.status === "success" ? x.result : null;
+  });
+  // A BackedCurator's token is named "Hurdle Backing: <vault name>" at create: the fallback label for backed vaults.
+  // EOA curators have no code, so the call fails and the field stays null.
+  const cn = await client.multicall({
+    allowFailure: true,
+    contracts: rows.map((r) => ({ address: String((r.data as Record<string, unknown>).curator ?? "0x0000000000000000000000000000000000000000") as Address, abi: NAME_ABI, functionName: "name" }) as const) as never,
+  });
+  rows.forEach((r, i) => {
+    const x = cn[i] as { status: string; result?: unknown };
+    (r.data as Record<string, unknown>).curatorName = x.status === "success" && typeof x.result === "string" ? x.result : null;
   });
   // Mirror the contract's park test (full-range ticks AND idle <= 2% of NAV): simulate the permissionless
   // rebalance and treat an AlreadyParked revert as parked. Only fired vaults at full range need the probe.
