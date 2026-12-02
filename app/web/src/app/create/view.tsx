@@ -339,6 +339,9 @@ function FirstDeposit({ v, pool, via }: { v: VaultSummary; pool: PoolState; via?
       <div className="rows rounded-2xl bg-bg-2 px-4 text-[13.5px]">
         <div className="flex justify-between py-1.5"><span className="text-ink-2">Value</span><span className="num font-medium">{fmtUsd(valueUsd)}</span></div>
       </div>
+      {!over && valueUsd > 0 && Math.abs((Number(a1) / 1e18) * price / valueUsd - 0.5) > 0.3 && (
+        <Note tone="warn">Uneven mix: about {Math.round(((Number(a1) / 1e18) * price / valueUsd) * 100)}% of the value is WETH. Deploying a range swaps toward 50/50, and a thin pool may not absorb it. A closer to even mix deploys in one go.</Note>
+      )}
       {over && <Note tone="warn">Too big for your bond: the most it can cover is {fmtUsd(capUsd)}. Lower the amounts or post more bond.</Note>}
       <button className={btn.primary + " w-full"} disabled={tx.busy || !receiver || over || a0 + a1 === 0n} onClick={deposit}>
         Deposit

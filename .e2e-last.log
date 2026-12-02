@@ -1,0 +1,143 @@
+
+=== a. build + contract size ===
+| HurdleVault                     | 24,442           | 26,452            | 134                | 22,700              |
+Error: some contracts exceed the runtime size limit (EIP-170: 24576 bytes)
+HurdleVault runtime size: 24442 bytes (limit 24576)
+HurdleVaultFactory runtime 1578 bytes (limit 24576), initcode 2506 bytes (limit 49152)
+HurdleVaultCode runtime 85 bytes (limit 24576), initcode 135 bytes (limit 49152)
+
+=== b. forge test (all suites) ===
+|----------------+-----------+-------+---------+----------|
+| PremiumHandler | withdraw  | 21564 | 0       | 0        |
+╰----------------+-----------+-------+---------+----------╯
+
+[PASS] invariant_sharesAccount() (runs: 256, calls: 128000, reverts: 0)
+
+╭----------------+-----------+-------+---------+----------╮
+| Contract       | Selector  | Calls | Reverts | Discards |
++=========================================================+
+| PremiumHandler | deposit   | 21094 | 0       | 0        |
+|----------------+-----------+-------+---------+----------|
+| PremiumHandler | rebalance | 21689 | 0       | 0        |
+|----------------+-----------+-------+---------+----------|
+| PremiumHandler | settle    | 21222 | 0       | 0        |
+|----------------+-----------+-------+---------+----------|
+| PremiumHandler | swap      | 21292 | 0       | 0        |
+|----------------+-----------+-------+---------+----------|
+| PremiumHandler | warp      | 21456 | 0       | 0        |
+|----------------+-----------+-------+---------+----------|
+| PremiumHandler | withdraw  | 21247 | 0       | 0        |
+╰----------------+-----------+-------+---------+----------╯
+
+Suite result: ok. 6 passed; 0 failed; 0 skipped; finished in 354.07s (1539.75s CPU time)
+
+Ran 64 test suites in 373.33s (1198.17s CPU time): 533 tests passed, 0 failed, 9 skipped (542 total tests)
+Ran 64 test suites in 373.33s (1198.17s CPU time): 533 tests passed, 0 failed, 9 skipped (542 total tests)
+
+=== c. replay both real weeks ===
+-- 2026-10-31 -> demo/out/range-week.csv
+  patient day fired (x100): 0
+  chaser day fired (x100): 0
+  chaser par 1e18: 1001844655348380565
+  min depositor/par 1e18 over all settlements: 1000070301729012813
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 13.04s (13.04s CPU time)
+
+Ran 1 test suite in 13.04s (13.04s CPU time): 1 tests passed, 0 failed, 0 skipped (1 total tests)
+-- 2026-11-07 -> demo/out/down-week.csv
+  patient day fired (x100): 616
+  chaser day fired (x100): 0
+  chaser par 1e18: 1077932757139313352
+  min depositor/par 1e18 over all settlements: 1000045477636197806
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 14.70s (14.70s CPU time)
+
+Ran 1 test suite in 14.71s (14.70s CPU time): 1 tests passed, 0 failed, 0 skipped (1 total tests)
+
+=== d. par check vs offchain reference (<= 0.01 bp) ===
+data/weeks/2026-10-31.csv: 167 settlements
+final par  on-chain 1.001845  offchain 1.001845  diff 0.001 bp
+max |diff| over all settlements 0.001 bp, median 0.000 bp
+epochs at the fee cap: 0 of 166
+data/weeks/2026-11-07.csv: 167 settlements
+final par  on-chain 1.077933  offchain 1.077933  diff 0.000 bp
+max |diff| over all settlements 0.000 bp, median 0.000 bp
+epochs at the fee cap: 0 of 166
+
+=== d2. par fixtures reproduce; forge par test over every settlement (REPLAY=1, <= 0.001 bp) ===
+/home/bills/code/hurdle/data/par_reference/2026-10-31.csv: identical to a fresh regeneration
+/home/bills/code/hurdle/data/par_reference/2026-11-07.csv: identical to a fresh regeneration
+  week: 2026-11-07
+  settlements compared: 24
+  max |par_onchain - par_reference|, 1e-6 bp: 2
+  max |TWAP tick error| (ticks): 0
+  tolerance, 1e-6 bp (0.001 bp): 1000
+  week: 2026-11-07
+  settlements compared: 166
+  max |par_onchain - par_reference|, 1e-6 bp: 225
+  max |TWAP tick error| (ticks): 0
+  tolerance, 1e-6 bp (0.001 bp): 1000
+  week: 2026-10-31
+  settlements compared: 24
+  max |par_onchain - par_reference|, 1e-6 bp: 4
+  max |TWAP tick error| (ticks): 0
+  tolerance, 1e-6 bp (0.001 bp): 1000
+  week: 2026-10-31
+  settlements compared: 166
+  max |par_onchain - par_reference|, 1e-6 bp: 548
+  max |TWAP tick error| (ticks): 0
+  tolerance, 1e-6 bp (0.001 bp): 1000
+Suite result: ok. 5 passed; 0 failed; 0 skipped; finished in 17.85s (38.16s CPU time)
+
+=== e. build UI JSON ===
+demo/out/range-week.json 167 points []
+demo/out/down-week.json 167 points [{'t': 1794542591, 'vault': 'patient', 'type': 'fired', 'note': 'a miss left the bond below 1% of NAV'}]
+
+=== f. UI smoke (headless chromium, 1280 + 390 px) ===
+PASS range-week @1280px (scrollWidth 1265, cards 2)
+PASS range-week @390px (scrollWidth 390, cards 2)
+PASS down-week @1280px (scrollWidth 1265, cards 2)
+PASS down-week @390px (scrollWidth 390, cards 2)
+
+=== f2. dApp deposit gate mirrors the v5 contract (unit-level) ===
+ok   fired+parked+deficit, in window -> open
+ok   fired+parked, after window -> window only
+ok   fired+parked, overdue epoch -> open (deposit settles first)
+ok   fired+unparked -> NotParked
+ok   empty vault -> empty
+ok   non-fired, no deficit -> open
+ok   non-fired, deficit > 1bp -> deficit
+ok   non-fired, deficit == 1bp -> open (strict >)
+ok   bond shares excluded: 60 owed on half the shares -> blocked
+ok   bond shares excluded: 40 -> open
+ok   curator free shares excluded too
+ok   non-fired, frozen + window closed
+deposit gate: all checks pass
+
+=== g. live read-only check (E2E_LIVE=1) ===
+patientVault 0x22e97BDB1E4B29033b729B0B7B6D59B56C9d095B  nav=5947880840 [5.947e9]  fired=false  bond=599997116 [5.999e8]
+chaserVault 0xaCd6a6228D29a099BA269B2b3d39745b24C3fD24  nav=6079368180 [6.079e9]  fired=false  bond=601148172 [6.011e8]
+recklessVault 0x45ADcEcE45Cade3f8850019fAcf34ed99D0DF82D  nav=5845894846 [5.845e9]  fired=true  bond=0
+
+=== h. dApp smoke (E2E_APP=1; live app, 1280 + 390 px) ===
+PASS / @1280px (h1 "85%", scrollWidth 1265, ready in 3.0s)
+PASS / @390px (h1 "85%", scrollWidth 390, ready in 3.0s)
+PASS /vaults @1280px (h1 "Vaults", scrollWidth 1265, ready in 3.0s)
+PASS /vaults @390px (h1 "Vaults", scrollWidth 390, ready in 3.0s)
+PASS /vaults/0x22e97BDB1E4B29033b729B0B7B6D59B56C9d095B @1280px (h1 "Patient", scrollWidth 1265, ready in 3.0s)
+PASS /vaults/0x22e97BDB1E4B29033b729B0B7B6D59B56C9d095B @390px (h1 "Patient", scrollWidth 390, ready in 3.0s)
+PASS /vaults/0xaCd6a6228D29a099BA269B2b3d39745b24C3fD24 @1280px (h1 "Chaser", scrollWidth 1265, ready in 3.0s)
+PASS /vaults/0xaCd6a6228D29a099BA269B2b3d39745b24C3fD24 @390px (h1 "Chaser", scrollWidth 390, ready in 3.0s)
+PASS /vaults/0x45ADcEcE45Cade3f8850019fAcf34ed99D0DF82D @1280px (h1 "Reckless", scrollWidth 1265, ready in 3.0s)
+PASS /vaults/0x45ADcEcE45Cade3f8850019fAcf34ed99D0DF82D @390px (h1 "Reckless", scrollWidth 390, ready in 3.0s)
+PASS /vaults/0xe6cdaf7292eb73eae51e54562eb4000380274a66 @1280px (h1 "Vault 0xe6c…a66", scrollWidth 1265, ready in 3.0s)
+PASS /vaults/0xe6cdaf7292eb73eae51e54562eb4000380274a66 @390px (h1 "Vault 0xe6c…a66", scrollWidth 390, ready in 3.0s)
+PASS /vaults/0xea161fb288e800305fb4ecb13b1f626d7e2e2ebf @1280px (h1 "Vault 0xea1…ebf", scrollWidth 1265, ready in 3.0s)
+PASS /vaults/0xea161fb288e800305fb4ecb13b1f626d7e2e2ebf @390px (h1 "Vault 0xea1…ebf", scrollWidth 390, ready in 3.0s)
+PASS /vaults/0x7235e889dfa28198e64fa30744ec6241b7f9e38e @1280px (h1 "Vault 0x723…38e", scrollWidth 1265, ready in 3.0s)
+PASS /vaults/0x7235e889dfa28198e64fa30744ec6241b7f9e38e @390px (h1 "Vault 0x723…38e", scrollWidth 390, ready in 3.0s)
+PASS /vaults/0x2e2e92cc0902fc092dbf6b7f4db091196ad1480f @1280px (h1 "Vault 0x2e2…80f", scrollWidth 1265, ready in 3.0s)
+PASS /vaults/0x2e2e92cc0902fc092dbf6b7f4db091196ad1480f @390px (h1 "Vault 0x2e2…80f", scrollWidth 390, ready in 3.0s)
+PASS /vaults/0x30fdc6d8e1205be1179e0ff6dac9db3cb4e3d72e @1280px (h1 "Vault 0x30f…72e", scrollWidth 1265, ready in 3.0s)
+PASS /vaults/0x30fdc6d8e1205be1179e0ff6dac9db3cb4e3d72e @390px (h1 "Vault 0x30f…72e", scrollWidth 390, ready in 3.0s)
+PASS /vaults/0xee56411b152622a2badfa1c95bc41c65f575c4b8 @1280px (h1 "Anchor (v8)", scrollWidth 1265, ready in 3.0s)

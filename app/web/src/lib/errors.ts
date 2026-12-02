@@ -49,7 +49,7 @@ export const ERROR_TEXT: Record<string, string> = {
     "The bond paid a shortfall that has not been refilled yet. New deposits wait until the curator beats par enough to refill it or posts fresh bond (postBond pays the deficit down first), so newcomers never repay compensation that went to others.",
   BondBelowFloor: "The bond is below its floor (minBondBps of NAV). Post more bond before rebalancing.",
   RebalanceIncomplete:
-    "More of the vault's value than your idle limit stayed outside the new range (the swap hit its price bound). Nothing changed and the rebalance slot was kept.",
+    "The pool is too thin to swap the vault's tokens into this range without moving the price more than allowed, so over 2% would sit idle. Nothing changed. Deploy anyway to put in what fits and leave the rest idle, or deposit a more even mix of mUSDC and WETH.",
   NotFirstDeposit: "The vault already has a first deposit. Use the regular deposit.",
   Slippage: "The deposit would cost more than your max amounts. Refresh the quote and retry.",
   OnlySelf: "Internal function: only the vault can call it.",
