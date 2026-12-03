@@ -6,6 +6,8 @@
 
 A Uniswap v4 hook and vault for curated liquidity. UHI11 Hookathon, theme "Active Management and Curated Liquidity". Live on Unichain Sepolia (testnet). Try it: https://hurdle-app.onrender.com
 
+**Demo video (4 min):** https://youtu.be/VmVYj77kBqo · **Slides:** [research/deck/hurdle-deck.pdf](research/deck/hurdle-deck.pdf)
+
 ## The problem
 
 **66% of active LP capital on Uniswap v3 ETH/USDC ended below a passive full-range position** (2,151 positions, three 30-day windows). An LP (liquidity provider) who picks a range and a moment usually does worse than doing nothing, and a curated vault asks you to trust the curator's own track record. Study and caveats: [research/lp-vs-par.md](research/lp-vs-par.md).
@@ -88,6 +90,17 @@ On the same 2,151 positions, a 30-minute pre-deposit trial does not predict late
 - **ParHistory.** Permissionless checkpoints of par over a ring buffer of 1,008 entries per pool; `parReturn(id, from, to)` gives par's return over any window, for lending markets, LP managers or indexes.
 
 Deeper: [par math](research/benchmark-math.md), [concentration-neutral carry](research/concentration-neutral-carry.md), [exact par and the wash bound](research/exact-par.md), [floor premium](research/floor-premium.md), [fee cap (v8)](research/fee-cap.md), [curator economics](research/curator-economics.md), [model audits](research/audit-v7.md).
+
+## Who uses it first
+
+No outside users yet. This is a hackathon build on testnet. Here is who we think adopts it, and in what order.
+
+- **New curators with no track record.** Today a new LP manager has to spend months building a history before anyone deposits with them. A bond replaces that history on day one: "if I do worse than doing nothing, you get paid." Hurdle is worth the most to these managers.
+- **Existing curators who are actually good.** Arrakis, Gamma and Charm style managers can run a Hurdle vault next to their usual ones and prove they beat par in public. A curator who beats par gets more backing, which means a bigger bond and room for more deposits. Average curators lose money doing this ([research/curator-economics.md](research/curator-economics.md)), so only good ones will sign up, and that filtering is the point.
+- **Backers looking for yield.** Backing a bond pays the floor premium plus a share of the carry, in exchange for taking losses first. That is underwriting curator skill, a yield source that doesn't exist on Uniswap today.
+- **Other protocols, through `ParHistory`.** Par is a free public benchmark. Dashboards can rank LP positions against it, and lending markets or indexes can settle against it without trusting any vault.
+
+Path to mainnet: an external audit, then one ETH/USDC pool with small deposit caps and a few invited curators, then open curator creation once the bond and firing have handled real losses.
 
 ## Honest limits
 
