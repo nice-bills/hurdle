@@ -32,7 +32,7 @@ Therefore, curators become a market. Anyone can back a curator they believe in. 
 
 This is live on Unichain Sepolia. Here's a vault. There's its bond, and the line it has to beat every hour.
 
-Here's an hourly settlement: the depositors' premium going into the bond.
+And here it is settling, every hour. Depositors pay a small premium into the bond, so backers earn a yield for taking the risk.
 
 And remember that manager I said you'd see get fired? Here it is. A real transaction. They missed the line, their bond paid out, and the vault put itself back at full range. No vote. No admin. Just the code.
 
