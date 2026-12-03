@@ -9,9 +9,7 @@ duration 0.034
 file '/home/bills/code/hurdle/research/demo-clips/frames/c05-back/0019.jpg'
 duration 1.000
 file '/home/bills/code/hurdle/research/demo-clips/frames/c05-back/0022.jpg'
-duration 0.166
-file '/home/bills/code/hurdle/research/demo-clips/frames/c05-back/0023.jpg'
-duration 0.734
+duration 0.900
 file '/home/bills/code/hurdle/research/demo-clips/frames/c05-back/0026.jpg'
 duration 0.034
 file '/home/bills/code/hurdle/research/demo-clips/frames/c05-back/0027.jpg'

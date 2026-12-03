@@ -73,9 +73,7 @@ duration 0.600
 file '/home/bills/code/hurdle/research/demo-clips/frames/c03-vault/0128.jpg'
 duration 0.100
 file '/home/bills/code/hurdle/research/demo-clips/frames/c03-vault/0129.jpg'
-duration 0.034
-file '/home/bills/code/hurdle/research/demo-clips/frames/c03-vault/0130.jpg'
-duration 1.267
+duration 1.300
 file '/home/bills/code/hurdle/research/demo-clips/frames/c03-vault/0135.jpg'
 duration 0.100
 file '/home/bills/code/hurdle/research/demo-clips/frames/c03-vault/0136.jpg'

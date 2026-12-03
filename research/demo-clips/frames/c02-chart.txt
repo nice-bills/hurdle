@@ -107,15 +107,11 @@ duration 0.034
 file '/home/bills/code/hurdle/research/demo-clips/frames/c02-chart/0067.jpg'
 duration 0.533
 file '/home/bills/code/hurdle/research/demo-clips/frames/c02-chart/0069.jpg'
-duration 0.133
-file '/home/bills/code/hurdle/research/demo-clips/frames/c02-chart/0070.jpg'
-duration 0.034
+duration 0.167
 file '/home/bills/code/hurdle/research/demo-clips/frames/c02-chart/0071.jpg'
 duration 0.466
 file '/home/bills/code/hurdle/research/demo-clips/frames/c02-chart/0072.jpg'
-duration 0.134
-file '/home/bills/code/hurdle/research/demo-clips/frames/c02-chart/0073.jpg'
-duration 0.034
+duration 0.167
 file '/home/bills/code/hurdle/research/demo-clips/frames/c02-chart/0074.jpg'
 duration 0.467
 file '/home/bills/code/hurdle/research/demo-clips/frames/c02-chart/0075.jpg'
