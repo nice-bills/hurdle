@@ -1,0 +1,59 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 2
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,DejaVu Sans,44,&H00FFFFFF,&H00FFFFFF,&H00000000,&H0A000000,1,0,0,0,100,100,0,0,4,16,0,2,80,80,50,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.00,0:00:06.71,Default,,0,0,0,,Two thirds of the money people actively manage on Uniswap\Nwould have done better doing nothing.
+Dialogue: 0,0:00:06.76,0:00:12.16,Default,,0,0,0,,We checked. 2,151 real ETH/USDC positions.
+Dialogue: 0,0:00:12.42,0:00:18.40,Default,,0,0,0,,Two thirds of that money ended up worse than just\Nspreading it across the full range and walking away.
+Dialogue: 0,0:00:18.68,0:00:25.83,Default,,0,0,0,,So you think: fine, I'll test the manager first.\NGive them a trial. See if they're any good.
+Dialogue: 0,0:00:25.88,0:00:28.38,Default,,0,0,0,,But we tried that too.
+Dialogue: 0,0:00:28.70,0:00:34.08,Default,,0,0,0,,Managers who passed the trial still left their depositors\Nbehind more than half the time.
+Dialogue: 0,0:00:34.84,0:00:40.52,Default,,0,0,0,,So how do you trust someone with your money,\Nwhen their track record tells you nothing?
+Dialogue: 0,0:00:40.92,0:00:42.92,Default,,0,0,0,,I'm Williams, and this is Hurdle.
+Dialogue: 0,0:00:43.44,0:00:48.04,Default,,0,0,0,,And the answer is: you don't trust them.\NYou make them pay.
+Dialogue: 0,0:00:48.54,0:00:53.74,Default,,0,0,0,,Stick around, because at the end I'll show you\Na manager getting fired by the code itself.
+Dialogue: 0,0:00:54.48,0:01:01.34,Default,,0,0,0,,Picture it. You put $10,000 into a vault.\NA curator runs it for you.
+Dialogue: 0,0:01:02.08,0:01:06.78,Default,,0,0,0,,But before they can touch your money,\Nthey have to lock up their own. A bond.
+Dialogue: 0,0:01:07.80,0:01:11.26,Default,,0,0,0,,Every hour, the hook asks one question:
+Dialogue: 0,0:01:11.78,0:01:13.50,Default,,0,0,0,,Did you beat doing nothing?
+Dialogue: 0,0:01:14.16,0:01:21.12,Default,,0,0,0,,It works that out from the pool's own numbers.\NNo outside price feed. Nobody to bribe.
+Dialogue: 0,0:01:21.70,0:01:25.32,Default,,0,0,0,,If they fell short, their bond pays you the difference.
+Dialogue: 0,0:01:25.60,0:01:29.20,Default,,0,0,0,,That same hour. You don't have to do anything.
+Dialogue: 0,0:01:29.92,0:01:31.88,Default,,0,0,0,,But what if they keep losing?
+Dialogue: 0,0:01:32.06,0:01:34.58,Default,,0,0,0,,Then the bond runs out,
+Dialogue: 0,0:01:35.24,0:01:40.72,Default,,0,0,0,,the code fires them, and your money goes back\Nto safe, boring, full range.
+Dialogue: 0,0:01:41.92,0:01:46.26,Default,,0,0,0,,And they can't get paid for luck.
+Dialogue: 0,0:01:46.76,0:01:51.68,Default,,0,0,0,,Their 20% cut only counts on gains above doing nothing,
+Dialogue: 0,0:01:52.08,0:01:59.92,Default,,0,0,0,,and above what their own range would have made\Nif they'd just sat still.
+Dialogue: 0,0:02:00.42,0:02:04.32,Default,,0,0,0,,So a big lucky bet earns them nothing extra.
+Dialogue: 0,0:02:05.04,0:02:08.04,Default,,0,0,0,,Therefore, curators become a market.
+Dialogue: 0,0:02:08.32,0:02:12.43,Default,,0,0,0,,Anyone can back a curator they believe in.\NYou add to their bond,
+Dialogue: 0,0:02:12.48,0:02:16.84,Default,,0,0,0,,you share their fees, and you take the first hit\Nif they're wrong.
+Dialogue: 0,0:02:17.34,0:02:20.02,Default,,0,0,0,,This is live on Unichain Sepolia.
+Dialogue: 0,0:02:20.74,0:02:22.22,Default,,0,0,0,,Here's a vault.
+Dialogue: 0,0:02:23.86,0:02:28.92,Default,,0,0,0,,There's its bond, and the line it has to beat every hour.
+Dialogue: 0,0:02:29.92,0:02:33.34,Default,,0,0,0,,And here it is, settling every hour.
+Dialogue: 0,0:02:33.48,0:02:40.23,Default,,0,0,0,,Depositors pay a small premium into the bond,\Nso backers earn a yield for taking the risk.
+Dialogue: 0,0:02:40.28,0:02:44.25,Default,,0,0,0,,And remember that manager I said you'd see get fired?
+Dialogue: 0,0:02:44.30,0:02:46.82,Default,,0,0,0,,Here it is. A real transaction.
+Dialogue: 0,0:02:47.62,0:02:49.02,Default,,0,0,0,,They missed the line.
+Dialogue: 0,0:02:49.10,0:02:56.70,Default,,0,0,0,,Their bond paid out, and the vault\Nput itself back at full range.
+Dialogue: 0,0:02:56.82,0:03:00.28,Default,,0,0,0,,No vote. No admin. Just the code.
+Dialogue: 0,0:03:00.68,0:03:06.49,Default,,0,0,0,,Now go back to those trial-passing managers\Nwho left people behind more than half the time.
+Dialogue: 0,0:03:06.54,0:03:13.11,Default,,0,0,0,,With a Hurdle bond, that drops to about 4%.
+Dialogue: 0,0:03:13.16,0:03:19.55,Default,,0,0,0,,And that "doing nothing" line isn't an estimate.
+Dialogue: 0,0:03:19.60,0:03:29.76,Default,,0,0,0,,It matches an independent calculation to a thousandth\Nof a basis point, across 166 real hourly settlements.
+Dialogue: 0,0:03:30.48,0:03:31.45,Default,,0,0,0,,One honest limit.
+Dialogue: 0,0:03:31.50,0:03:38.02,Default,,0,0,0,,Someone trading with themselves can drain a bond,\Nbut only from a vault that's sitting idle.
+Dialogue: 0,0:03:38.44,0:03:43.85,Default,,0,0,0,,A curator who stays in range shuts that down.\NIt's all written up in the repo.
+Dialogue: 0,0:03:43.90,0:03:47.20,Default,,0,0,0,,So here's the whole thing in one line.
+Dialogue: 0,0:03:47.76,0:03:52.02,Default,,0,0,0,,Your curator beats doing nothing,\Nor pays you the difference.
+Dialogue: 0,0:03:52.34,0:03:54.06,Default,,0,0,0,,That's Hurdle. Thanks.

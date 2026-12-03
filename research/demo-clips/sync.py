@@ -10,7 +10,7 @@ segs=[
  ("c04-terms",  3.0,101.6, 124.7,0),   # can't get paid for luck (Terms click on "luck")
  ("c05-back",   0.9,124.7, 137.0,0),   # curators become a market (Back click on "back a curator")
  ("c06-home",   4.0,137.0, 140.4,0),   # live on Unichain Sepolia
- ("c07-activity",0, 140.4, 149.6,4.0), # here's a vault, its bond, the line (hover on "line")
+ ("c07-activity",0, 140.4, 149.6,4.0,3.6), # here's a vault, its bond, the line (hover on "line")
  ("c07-activity",3.6,149.6,160.0,0),   # settling every hour (Activity click on "settling")
  ("c08-fired",  0,  160.0, 164.0,0),   # remember that manager...
  ("c09-firetx", 0,  164.0, 174.0,0),   # a real transaction
@@ -23,9 +23,9 @@ segs=[
 def dur(f): return float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",f]))
 os.makedirs("seg",exist_ok=True)
 files=[]
-for i,(c,s,a,b,ps) in enumerate(segs):
+for i,(c,s,a,b,ps,*se) in enumerate(segs):
     need=b-a+(X if i<len(segs)-1 else 0)
-    src=f"mp4/{c}.mp4"; avail=dur(src)-s-0.05
+    src=f"mp4/{c}.mp4"; avail=(se[0]-s) if se else dur(src)-s-0.05
     body=need-ps
     if avail>=body: vf=f"trim=start={s}:duration={body:.3f},setpts=PTS-STARTPTS"; how="trim"
     elif body/avail<=1.25: vf=f"trim=start={s}:duration={avail:.3f},setpts=(PTS-STARTPTS)*{body/avail:.4f}"; how=f"stretch x{body/avail:.2f}"

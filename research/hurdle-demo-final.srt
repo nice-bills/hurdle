@@ -1,0 +1,208 @@
+1
+00:00:00,000 --> 00:00:06,710
+Two thirds of the money people actively manage on Uniswap
+would have done better doing nothing.
+
+2
+00:00:06,760 --> 00:00:12,160
+We checked. 2,151 real ETH/USDC positions.
+
+3
+00:00:12,420 --> 00:00:18,400
+Two thirds of that money ended up worse than just
+spreading it across the full range and walking away.
+
+4
+00:00:18,680 --> 00:00:25,830
+So you think: fine, I'll test the manager first.
+Give them a trial. See if they're any good.
+
+5
+00:00:25,880 --> 00:00:28,380
+But we tried that too.
+
+6
+00:00:28,700 --> 00:00:34,080
+Managers who passed the trial still left their depositors
+behind more than half the time.
+
+7
+00:00:34,840 --> 00:00:40,520
+So how do you trust someone with your money,
+when their track record tells you nothing?
+
+8
+00:00:40,920 --> 00:00:42,920
+I'm Williams, and this is Hurdle.
+
+9
+00:00:43,440 --> 00:00:48,040
+And the answer is: you don't trust them.
+You make them pay.
+
+10
+00:00:48,540 --> 00:00:53,740
+Stick around, because at the end I'll show you
+a manager getting fired by the code itself.
+
+11
+00:00:54,480 --> 00:01:01,340
+Picture it. You put $10,000 into a vault.
+A curator runs it for you.
+
+12
+00:01:02,080 --> 00:01:06,780
+But before they can touch your money,
+they have to lock up their own. A bond.
+
+13
+00:01:07,800 --> 00:01:11,260
+Every hour, the hook asks one question:
+
+14
+00:01:11,780 --> 00:01:13,500
+Did you beat doing nothing?
+
+15
+00:01:14,160 --> 00:01:21,120
+It works that out from the pool's own numbers.
+No outside price feed. Nobody to bribe.
+
+16
+00:01:21,700 --> 00:01:25,320
+If they fell short, their bond pays you the difference.
+
+17
+00:01:25,600 --> 00:01:29,200
+That same hour. You don't have to do anything.
+
+18
+00:01:29,920 --> 00:01:31,880
+But what if they keep losing?
+
+19
+00:01:32,060 --> 00:01:34,580
+Then the bond runs out,
+
+20
+00:01:35,240 --> 00:01:40,720
+the code fires them, and your money goes back
+to safe, boring, full range.
+
+21
+00:01:41,920 --> 00:01:46,260
+And they can't get paid for luck.
+
+22
+00:01:46,760 --> 00:01:51,680
+Their 20% cut only counts on gains above doing nothing,
+
+23
+00:01:52,080 --> 00:01:59,920
+and above what their own range would have made
+if they'd just sat still.
+
+24
+00:02:00,420 --> 00:02:04,320
+So a big lucky bet earns them nothing extra.
+
+25
+00:02:05,040 --> 00:02:08,040
+Therefore, curators become a market.
+
+26
+00:02:08,320 --> 00:02:12,430
+Anyone can back a curator they believe in.
+You add to their bond,
+
+27
+00:02:12,480 --> 00:02:16,840
+you share their fees, and you take the first hit
+if they're wrong.
+
+28
+00:02:17,340 --> 00:02:20,020
+This is live on Unichain Sepolia.
+
+29
+00:02:20,740 --> 00:02:22,220
+Here's a vault.
+
+30
+00:02:23,860 --> 00:02:28,920
+There's its bond, and the line it has to beat every hour.
+
+31
+00:02:29,920 --> 00:02:33,340
+And here it is, settling every hour.
+
+32
+00:02:33,480 --> 00:02:40,230
+Depositors pay a small premium into the bond,
+so backers earn a yield for taking the risk.
+
+33
+00:02:40,280 --> 00:02:44,250
+And remember that manager I said you'd see get fired?
+
+34
+00:02:44,300 --> 00:02:46,820
+Here it is. A real transaction.
+
+35
+00:02:47,620 --> 00:02:49,020
+They missed the line.
+
+36
+00:02:49,100 --> 00:02:56,700
+Their bond paid out, and the vault
+put itself back at full range.
+
+37
+00:02:56,820 --> 00:03:00,280
+No vote. No admin. Just the code.
+
+38
+00:03:00,680 --> 00:03:06,490
+Now go back to those trial-passing managers
+who left people behind more than half the time.
+
+39
+00:03:06,540 --> 00:03:13,110
+With a Hurdle bond, that drops to about 4%.
+
+40
+00:03:13,160 --> 00:03:19,550
+And that "doing nothing" line isn't an estimate.
+
+41
+00:03:19,600 --> 00:03:29,760
+It matches an independent calculation to a thousandth
+of a basis point, across 166 real hourly settlements.
+
+42
+00:03:30,480 --> 00:03:31,450
+One honest limit.
+
+43
+00:03:31,500 --> 00:03:38,020
+Someone trading with themselves can drain a bond,
+but only from a vault that's sitting idle.
+
+44
+00:03:38,440 --> 00:03:43,850
+A curator who stays in range shuts that down.
+It's all written up in the repo.
+
+45
+00:03:43,900 --> 00:03:47,200
+So here's the whole thing in one line.
+
+46
+00:03:47,760 --> 00:03:52,020
+Your curator beats doing nothing,
+or pays you the difference.
+
+47
+00:03:52,340 --> 00:03:54,060
+That's Hurdle. Thanks.
