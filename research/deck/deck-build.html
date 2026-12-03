@@ -1,0 +1,104 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hurdle</title>
+<style>
+@page { size: 13.333in 7.5in; margin: 0 }
+* { box-sizing: border-box; margin: 0; padding: 0 }
+body { font-family: Arial, Helvetica, sans-serif; color: #111; background: #fff }
+.s { width: 13.333in; height: 7.5in; padding: 0.75in 0.9in; position: relative; page-break-after: always; overflow: hidden }
+.s:last-child { page-break-after: auto }
+.n { position: absolute; right: 0.5in; bottom: 0.35in; font-size: 11pt; color: #999 }
+h1 { font-size: 66pt; font-weight: bold; margin-bottom: 0.25in }
+h2 { font-size: 32pt; font-weight: bold; margin-bottom: 0.35in; line-height: 1.2 }
+p, li { font-size: 20pt; line-height: 1.45 }
+p + p { margin-top: 0.15in }
+ol, ul { padding-left: 0.45in }
+li { margin-bottom: 0.08in }
+.big { font-size: 40pt; font-weight: bold; line-height: 1.2; max-width: 11in }
+.small { font-size: 14pt; color: #555 }
+.grey { color: #555 }
+a { color: #111 }
+img { display: block }
+.two { display: flex; gap: 0.4in; align-items: flex-start }
+.two > div { flex: 1 }
+table { border-collapse: collapse; font-size: 15pt; width: 100% }
+td, th { text-align: left; padding: 0.07in 0.12in 0.07in 0; vertical-align: top; border-bottom: 1px solid #ccc }
+th { font-weight: bold }
+</style></head><body>
+
+<div class="s">
+  <div style="margin-top:1.4in">
+    <h1>Hurdle</h1>
+    <p style="font-size:26pt">Your LP curator beats doing nothing, or pays you the difference.</p>
+    <p class="grey" style="margin-top:0.6in">Uniswap v4 hook + vault &middot; UHI11 Hookathon &middot; Active Management and Curated Liquidity</p>
+    <p class="grey">Live on Unichain Sepolia: hurdle-app.onrender.com</p>
+  </div>
+  <div class="n">1</div>
+</div>
+
+<div class="s">
+  <h2>The problem</h2>
+  <p class="big">66% of actively managed LP capital ended up below doing nothing.</p>
+  <p style="margin-top:0.4in">"Doing nothing" = a passive full-range position in the same pool, same time.</p>
+  <p>Uniswap v3 ETH/USDC, 2,151 positions, three 30-day windows.</p>
+  <p style="margin-top:0.4in">And testing a manager first doesn't help. Depositors who followed managers that passed a trial still ended below it 54% of the time.</p>
+  <div class="n">2</div>
+</div>
+
+<div class="s">
+  <h2>How it works</h2>
+  <ol>
+    <li>Before managing anyone's money, the curator posts a bond.</li>
+    <li>Every hour the hook computes <b>par</b>: what passive full range would have earned. From the pool's own prices and fees, no external oracle.</li>
+    <li>If the vault is below par, the bond pays depositors the difference that same hour.</li>
+    <li>When the bond runs out, the curator is fired on chain and the vault parks at full range.</li>
+    <li>The curator's 20% carry only counts above par <i>and</i> above what its own range would have made untouched. Luck and leverage earn nothing.</li>
+    <li>Anyone can back a curator's bond (hBACK token): share the carry, take losses first.</li>
+  </ol>
+  <div class="n">3</div>
+</div>
+
+<div class="s">
+  <h2>A bond works where a track record doesn't</h2>
+  <img src="chart.png" style="height:4.6in">
+  <p class="small" style="margin-top:0.1in">Same 2,151 positions. Below par within 7 days: 54% after a trial &rarr; 4.3% under a 5% Hurdle bond. Method: research/trial-vs-bond.md</p>
+  <div class="n">4</div>
+</div>
+
+<div class="s">
+  <h2>It's live</h2>
+  <div class="two">
+    <div><img src="vault.png" style="width:100%"><p class="small" style="margin-top:0.08in">Demo vault, settled by a keeper every hour</p></div>
+    <div><img src="fired.png" style="width:100%"><p class="small" style="margin-top:0.08in">A curator that missed par, paid out its bond and got fired</p></div>
+  </div>
+  <ul style="margin-top:0.3in">
+    <li>Onchain par matches an independent offchain calculation to within 0.001 bp, over 166 hourly settlements.</li>
+    <li>163 bugs planted in the money math; 138 caught, the other 25 can't change behaviour (each explained).</li>
+  </ul>
+  <div class="n">5</div>
+</div>
+
+<div class="s">
+  <h2>Compared to existing vaults</h2>
+  <table>
+    <tr><th></th><th>Hurdle</th><th>Arrakis / Gamma / Charm</th><th>Bunni v2</th></tr>
+    <tr><td>Benchmark</td><td>Par + own untouched range</td><td>None found</td><td>None found</td></tr>
+    <tr><td>Manager fee</td><td>20% carry, only above both</td><td>Share of gross fees</td><td>Auction winner pays rent</td></tr>
+    <tr><td>Pays depositors for underperforming</td><td>Yes, from the bond, hourly</td><td>No</td><td>No</td></tr>
+    <tr><td>Bad manager removed by</td><td>Code, when the bond runs out</td><td>Owner or governance</td><td>Code, via a higher bid</td></tr>
+    <tr><td>Third-party backing</td><td>Yes (hBACK)</td><td>No</td><td>No</td></tr>
+  </table>
+  <p class="small" style="margin-top:0.35in">What they have that we don't: mainnet, real TVL, audits. Hurdle is unaudited testnet code. Known limit: someone trading with themselves can drain the bond of a vault sitting idle or out of range. Sources: research/alm-comparison.md</p>
+  <div class="n">6</div>
+</div>
+
+<div class="s">
+  <div style="margin-top:1.2in">
+    <p class="big">Your curator beats doing nothing, or pays you the difference.</p>
+    <p style="margin-top:0.7in">App: hurdle-app.onrender.com</p>
+    <p>Code: github.com/nice-bills/hurdle</p>
+    
+  </div>
+  <div class="n">7</div>
+</div>
+
+</body></html>
